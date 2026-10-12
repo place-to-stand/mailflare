@@ -6,6 +6,7 @@ import { setDefaultPromotions } from "@/lib/promotions/settings";
 import { mailboxes, users } from "@/db/schema";
 import { hashPassword, PASSWORDLESS_PASSWORD_HASH } from "@/lib/auth/password";
 import { hasAdminAccount } from "@/lib/auth/setup";
+import { hasValidSetupToken, setupTokenRequiredResponse } from "@/lib/auth/setup-token";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import { createEnrollmentGrant, SETUP_COOKIE } from "@/lib/auth/webauthn/grants";
 import { newId } from "@/lib/ids";
@@ -29,6 +30,7 @@ export async function POST(request: Request) {
 	if (await hasAdminAccount(env)) {
 		return NextResponse.json({ error: "Registration is closed after the first account is created" }, { status: 403 });
 	}
+	if (!hasValidSetupToken(env, request)) return setupTokenRequiredResponse(env);
 
 	let body: unknown;
 	try {

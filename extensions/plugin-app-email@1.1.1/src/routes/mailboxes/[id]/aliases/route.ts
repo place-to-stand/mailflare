@@ -4,6 +4,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@mailflare/plugin-sdk/host/db";
 import { domains, mailboxAliases, mailboxes } from "@mailflare/plugin-sdk/host/db/schema";
 import { requireUser } from "@mailflare/plugin-sdk/host/lib/auth/cookies";
+import { isAdmin } from "@mailflare/plugin-sdk/host/lib/auth/admin";
 import { getEnv } from "@mailflare/plugin-sdk/host/lib/cloudflare";
 import { deleteEmailRoutingRuleForAddress, ensureEmailRoutingRuleToWorker } from "@mailflare/plugin-sdk/host/lib/cloudflare-api";
 import { newId } from "@mailflare/plugin-sdk/host/lib/ids";
@@ -95,6 +96,9 @@ async function postHandler(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
+	// Fork: an alias claims an address on the domain owner's domains (postmaster@,
+	// admin@, a colleague's address), so only admins may add or remove them.
+	if (!isAdmin(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	const parsed = mailboxAliasBodySchema.safeParse(await request.json());
 	if (!parsed.success) {
 		return NextResponse.json({ error: "Enter a valid alias username and domain" }, { status: 400 });
@@ -257,6 +261,9 @@ async function deleteHandler(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
+	// Fork: an alias claims an address on the domain owner's domains (postmaster@,
+	// admin@, a colleague's address), so only admins may add or remove them.
+	if (!isAdmin(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	const aliasId = new URL(request.url).searchParams.get("aliasId");
 	if (!aliasId) return NextResponse.json({ error: "Alias is required" }, { status: 400 });
 

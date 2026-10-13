@@ -8,7 +8,6 @@ import {
   Activity,
   Settings,
   Palette,
-  BadgeDollarSign,
   Users,
   KeyRound,
   Puzzle,
@@ -64,7 +63,6 @@ const administrationSection: AdminSectionLinks = {
     { href: "/activity", labelKey: "admin.nav.activity", icon: Activity, permission: "primary" },
     { href: "/backups", labelKey: "admin.nav.backups", icon: Database, permission: "primary" },
     { href: "/branding", labelKey: "admin.nav.branding", icon: Palette, permission: "primary" },
-    { href: "/licenses", labelKey: "admin.nav.licenses", icon: BadgeDollarSign, permission: "primary" },
   ],
 };
 

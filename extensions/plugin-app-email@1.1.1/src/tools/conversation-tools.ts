@@ -48,8 +48,8 @@ export const conversationTools: ToolEntry[] = [
 		mcp: { scope: "mcp:draft", mailbox: true, quiet: true },
 		run: async (context: ToolRunContext, { messageId }: { messageId: string }) => {
 			const db = getDb(context.env);
-			const [row] = await db.select({ mailboxId: messages.mailboxId, status: messages.status, userId: messages.userId }).from(messages).where(eq(messages.id, messageId)).limit(1);
-			if (row?.mailboxId !== context.mailboxId || row.status !== "queued") throw new ToolFailure("Scheduled email not found");
+			const [row] = await db.select({ mailboxId: messages.mailboxId, direction: messages.direction, status: messages.status, userId: messages.userId }).from(messages).where(eq(messages.id, messageId)).limit(1);
+			if (row?.mailboxId !== context.mailboxId || row.direction !== "outbound" || row.status !== "queued") throw new ToolFailure("Scheduled email not found");
 			// Cancelling a send needs a sending right on the mailbox, as in the web route; read access is not enough.
 			const access = await getMailboxAccessLevel(db, context.user, context.mailboxId);
 			if (!access?.canSendAs && !access?.canSendOnBehalf) throw new ToolFailure("Permission denied");

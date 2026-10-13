@@ -29,6 +29,7 @@ import { getSessionTokenFromRequest } from "./src/lib/realtime/utils";
 import { processAgentDraftJob } from "./src/lib/agent/jobs/utils";
 import { handleDavRequest, isDavPath } from "./src/lib/dav/handler";
 import { guardMtaStsHost, isMtaStsHost } from "./src/lib/deliverability/mta-sts";
+import { applyPendingMigrationsIfInitialized } from "./src/lib/migrations/service";
 export { RealtimeHub } from "./src/lib/realtime/hub";
 
 export default {
@@ -120,6 +121,9 @@ export default {
 
 	async scheduled(controller: ScheduledController, rawEnv: CloudflareEnv, ctx: ExecutionContext) {
 		const env = withDatabase(withStorage(rawEnv));
+		// Fork: Workers Builds only deploys, so the cron applies the migrations a release brings even with
+		// auto-update off (the update workflow is removed here).
+		ctx.waitUntil(applyPendingMigrationsIfInitialized(env.DB));
 		const now = new Date(controller.scheduledTime);
 		// Both crons run the frequent jobs; the daily ones belong to 02:00 UTC alone. The lists are shared with
 		// the self-hosted scheduler and the Vercel cron routes (src/lib/scheduled/jobs.ts).

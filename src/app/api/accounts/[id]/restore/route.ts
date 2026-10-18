@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { restoreAccount } from "@/lib/accounts/deletion";
+import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { requireTeamAdmin } from "../../utils";
 import type { AccountRouteParams } from "../types";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";

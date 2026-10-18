@@ -5,6 +5,7 @@ import { canManageUsers, isPrimaryAdmin } from "@/lib/auth/admin";
 import { getLicenseEntitlements } from "@/lib/licenses/service";
 import { countUsedAccountSeats } from "@/lib/licenses/seats";
 import { deleteAccounts } from "@/lib/accounts/deletion";
+import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { createAccountResponse } from "./create";
 import { accountListItemFromUser, listAccountsForAdmin, requireTeamAdmin, withoutAccountContacts } from "./utils";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";

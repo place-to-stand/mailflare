@@ -291,7 +291,7 @@ For clients that build MIME: upload a `message/rfc822` blob, call `Email/import`
 | `POST /api/auth/password-reset/request` `{ email }` | Always `200`. Mails a 30-minute single-use link if the account is enabled and has a recovery email. |
 | `POST /api/auth/password-reset/confirm` `{ token, password }` | Sets the password and signs out everywhere |
 
-A passkey-only account that sets a password this way then needs a passkey too.
+This fork sends no link to a passkey-only account, and a link issued before the password was removed stops working: such an account stays passkey-only.
 
 ### Passkeys and two-step sign-in
 

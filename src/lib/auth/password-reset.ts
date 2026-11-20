@@ -2,7 +2,7 @@ import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { passwordResetTokens, users } from "@/db/schema";
 import { newId } from "@/lib/ids";
-import { hashPassword, PASSWORDLESS_PASSWORD_HASH } from "@/lib/auth/password";
+import { hashPassword, hasPasswordHash, PASSWORDLESS_PASSWORD_HASH } from "@/lib/auth/password";
 import { deleteUserSessions, hashSessionToken } from "@/lib/auth/session";
 import { bumpSecurityVersion } from "@/lib/auth/webauthn/grants";
 import { getBranding } from "@/lib/branding/service";
@@ -31,6 +31,11 @@ export async function requestPasswordReset(env: CloudflareEnv, email: string, or
 	}
 	if (!user.resetEmail) {
 		console.warn("Password reset skipped: account has no recovery email");
+		return;
+	}
+	// Fork: a passkey-only account must not regain password sign-in through email.
+	if (!hasPasswordHash(user.passwordHash)) {
+		console.warn("Password reset skipped: account signs in with passkeys only");
 		return;
 	}
 
@@ -78,10 +83,9 @@ export async function completePasswordReset(
 			),
 		)
 		.limit(1);
-	if (!row) return { ok: false, error: "This reset link is invalid or has expired. Request a new one." };
-
-	// A passkey-only account can set its first password this way, but signing in with
-	// it then also takes a passkey: a recovery mailbox alone must not be enough.
+	// Fork: a reset never creates a password for a passkey-only account; a token
+	// issued before the password was removed must not become a bypass.
+	if (!row || !hasPasswordHash(row.passwordHash)) return { ok: false, error: "This reset link is invalid or has expired. Request a new one." };
 	const consumed = await db
 		.update(passwordResetTokens)
 		.set({ usedAt: new Date() })

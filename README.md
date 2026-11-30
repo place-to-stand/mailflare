@@ -139,7 +139,6 @@ Add your Cloudflare credentials to `.dev.vars`, then open [localhost:3000](http:
 
 | Command | What it does |
 | --- | --- |
-| `npm run db:seed` | Load sample data (the app must be running) |
 | `npm run build` | Build the Worker |
 | `npm run deploy` | Build and deploy |
 | `npm run lint` | Lint |

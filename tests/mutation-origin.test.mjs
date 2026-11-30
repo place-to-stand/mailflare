@@ -114,7 +114,7 @@ const EXEMPT = {
 	"setup/domain/mx/route.ts": "first-run setup, only works before any account exists",
 	"setup/prepare/route.ts": "first-run setup, refuses a database that already has tables",
 	"backups/recover/route.ts": "recovery after a failed restore, when no account may be left: proves a server secret and checks the origin",
-	"seed/route.ts": "development seeding, refuses outside a fresh dev database",
+	// Fork: seed/route.ts is removed.
 };
 const exemptReason = (relative) => Object.entries(EXEMPT).find(([prefix]) => relative === prefix || (prefix.endsWith("/") && relative.startsWith(prefix)))?.[1];
 // Handlers that read the session cookie themselves instead of through getCurrentUser must carry their own check.

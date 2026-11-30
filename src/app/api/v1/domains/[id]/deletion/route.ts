@@ -7,7 +7,9 @@ import { getDomainForUser } from "@/lib/domains/service";
 
 type Params = { params: Promise<{ id: string }> };
 
-async function authorize(request: Request, { params }: Params) {
+type Authorized = { error?: undefined; env: CloudflareEnv; userId: string; domain: NonNullable<Awaited<ReturnType<typeof getDomainForUser>>> };
+
+async function authorize(request: Request, { params }: Params): Promise<{ error: Response } | Authorized> {
 	const env = getEnv();
 	const auth = await authenticateAdminApiKey(env, request, "domains");
 	if (!auth) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
@@ -18,13 +20,13 @@ async function authorize(request: Request, { params }: Params) {
 
 export async function GET(request: Request, context: Params) {
 	const auth = await authorize(request, context);
-	if ("error" in auth) return auth.error;
+	if (auth.error) return auth.error;
 	return NextResponse.json(await getDomainDeletionPreview(auth.env, auth.domain));
 }
 
 export async function DELETE(request: Request, context: Params) {
 	const auth = await authorize(request, context);
-	if ("error" in auth) return auth.error;
+	if (auth.error) return auth.error;
 	try {
 		await cancelDomainDeletion(auth.env, auth.domain, auth.userId);
 		return NextResponse.json({ ok: true });

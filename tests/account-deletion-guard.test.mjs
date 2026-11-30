@@ -101,6 +101,8 @@ test("the purge keeps mail the account wrote in other people's mailboxes", async
 		INSERT INTO messages (id, user_id, mailbox_id, direction, from_addr, to_addr, status, created_at) VALUES
 			('kept', 'staff', 'owner-mbx', 'outbound', 'owner@one.test', 'x@example.test', 'sent', 1),
 			('own', 'staff', 'staff-mbx', 'inbound', 'x@example.test', 'staff@one.test', 'received', 1);
+		INSERT INTO messages (id, user_id, mailbox_id, direction, from_addr, to_addr, status, private_draft, created_at) VALUES
+			('draft', 'staff', 'owner-mbx', 'outbound', 'owner@one.test', 'x@example.test', 'draft', 1, 1);
 	`);
 	assert.equal((await deleteAccounts(env, actor, { ids: ["staff"], transferToId: null })).ok, true);
 	database.db.exec(`UPDATE users SET deleted_at = 1 WHERE id = 'staff'`);
@@ -108,5 +110,6 @@ test("the purge keeps mail the account wrote in other people's mailboxes", async
 	assert.equal(count("SELECT COUNT(*) AS n FROM users WHERE id = 'staff'"), 0);
 	assert.equal(database.db.prepare("SELECT user_id FROM messages WHERE id = 'kept'").get().user_id, "owner");
 	assert.equal(count("SELECT COUNT(*) AS n FROM messages WHERE id = 'own'"), 0, "the account's own mailbox goes with it");
+	assert.equal(count("SELECT COUNT(*) AS n FROM messages WHERE id = 'draft'"), 0, "a private draft is never handed to the mailbox owner");
 	assert.equal(count("SELECT COUNT(*) AS n FROM mailboxes WHERE id = 'owner-mbx'"), 1);
 });

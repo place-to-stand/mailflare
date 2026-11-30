@@ -18,6 +18,8 @@ interface CloudflareEnv {
 	AI_MODEL?: string;
 	AI_BASE_URL?: string;
 	AI_API_KEY?: string;
+	/** Encrypts saved MCP tokens (at least 16 characters). Without it they are stored in plain text after a warning. */
+	MCP_ENCRYPTION_KEY?: string;
 	// The outbound queue also carries webhook retries and import job chunks so that scheduled redelivery needs no extra binding.
 	OUTBOUND_QUEUE: Queue<
 		| import("./src/lib/email/send").OutboundQueueMessage
@@ -33,6 +35,8 @@ interface CloudflareEnv {
 	LOGIN_RATE_LIMIT?: RateLimit;
 	/** Mobile device sign-in (`/api/auth/device`), stricter than the web login. */
 	DEVICE_LOGIN_RATE_LIMIT?: RateLimit;
+	/** CalDAV/CardDAV requests per app password (600 per minute) and writes per user. */
+	DAV_RATE_LIMIT?: RateLimit;
 	/** APNs auth key for the mobile push relay (src/lib/push/native.ts). */
 	APNS_KEY_ID?: string;
 	APNS_TEAM_ID?: string;
@@ -64,14 +68,16 @@ interface CloudflareEnv {
 	S3_ACCESS_KEY_ID?: string;
 	S3_SECRET_ACCESS_KEY?: string;
 	CF_TOKEN?: string;
+	/** Deployed Worker name Email Routing rules target; defaults to "mailflare". */
+	CF_EMAIL_WORKER_NAME?: string;
 	CF_API_KEY?: string;
 	CF_EMAIL?: string;
 	TURNSTILE_SECRET_KEY?: string;
 	GITHUB_UPDATE_TOKEN?: string;
 	GITHUB_UPDATE_REF?: string;
 	GITHUB_UPDATE_REPO?: string;
-	/** "node" when served by the self-hosted runtime in server/; unset on Workers. */
-	MAILFLARE_RUNTIME?: "node";
+	/** "node" when served by the self-hosted runtime in server/, "vercel" on Vercel; unset on Workers. */
+	MAILFLARE_RUNTIME?: "node" | "vercel";
 	/** Secret the operator passes as /setup?token=… to create the first admin; setup stays closed without it. */
 	SETUP_TOKEN?: string;
 	/** Fork: set to "enabled" to allow password sign-in for mobile apps at POST /api/auth/device. Off by default. */
@@ -84,6 +90,8 @@ interface CloudflareEnv {
 	CF_ACCOUNT_ID?: string;
 	/** Public origin of this install (https://mail.example.com) when it sits behind a proxy. */
 	APP_URL?: string;
+	/** Node runtime only: set when a reverse proxy terminates TLS, so x-forwarded-proto is trusted. */
+	TRUST_PROXY?: string;
 	/** VAPID public key (uncompressed P-256 point, URL-safe base64) for Web Push. */
 	VAPID_PUBLIC_KEY?: string;
 	/** VAPID private scalar (URL-safe base64). Keep this secret. */

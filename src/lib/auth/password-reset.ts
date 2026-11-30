@@ -1,9 +1,10 @@
-import { and, eq, gt, isNull } from "drizzle-orm";
+import { and, eq, gt, isNull, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { passwordResetTokens, users } from "@/db/schema";
 import { newId } from "@/lib/ids";
-import { hasPasswordHash, hashPassword } from "@/lib/auth/password";
+import { hashPassword, hasPasswordHash, PASSWORDLESS_PASSWORD_HASH } from "@/lib/auth/password";
 import { deleteUserSessions, hashSessionToken } from "@/lib/auth/session";
+import { bumpSecurityVersion } from "@/lib/auth/webauthn/grants";
 import { getBranding } from "@/lib/branding/service";
 import { sendSystemEmail } from "@/lib/email/system-mail";
 import { createAuditLog } from "@/lib/mailboxes/audit";
@@ -96,7 +97,10 @@ export async function completePasswordReset(
 	// password change or MFA change cannot be overwritten by this request.
 	const [updated] = await db
 		.update(users)
-		.set({ passwordHash: hashPassword(newPassword) })
+		.set({
+			passwordHash: hashPassword(newPassword),
+			...(row.passwordHash === PASSWORDLESS_PASSWORD_HASH ? { requireSecondFactor: sql`case when ${users.passkeyCount} > 0 then true else ${users.requireSecondFactor} end` } : {}),
+		})
 		.where(and(
 			eq(users.id, row.userId),
 			eq(users.passwordHash, row.passwordHash),
@@ -106,6 +110,7 @@ export async function completePasswordReset(
 		))
 		.returning({ id: users.id });
 	if (!updated) return { ok: false, error: "This reset link is invalid or has expired. Request a new one." };
+	await bumpSecurityVersion(db, row.userId);
 	await deleteUserSessions(env, row.userId);
 	await createAuditLog(env, {
 		actorUserId: row.userId,

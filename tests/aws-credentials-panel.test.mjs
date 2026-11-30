@@ -44,21 +44,26 @@ await build({
 				await act(async () => {
 					root.render(createElement(LanguageProvider, { initialLocale: "en" }, createElement(Panel, { need: "sending" })));
 				});
-				return async function fillAndSave() {
-					const inputs = container.querySelectorAll("input");
+				// Each credential row saves on its own check button; the panel sends the PUT once all three are staged.
+				return async function fillAndSave(values = {}) {
 					const setValue = (input, value) => {
 						const setter = Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set;
 						setter.call(input, value);
 						input.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
 					};
-					await act(async () => {
-						setValue(inputs[0], "AKIAIOSFODNN7EXAMPLE");
-						setValue(inputs[1], "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY");
-						setValue(inputs[2], "us-east-1");
-					});
-					await act(async () => {
-						container.querySelector("form").dispatchEvent(new dom.window.Event("submit", { bubbles: true, cancelable: true }));
-					});
+					const typed = {
+						"Access key ID (AKIA…)": values.accessKeyId ?? "AKIAIOSFODNN7EXAMPLE",
+						"Secret access key": values.secretAccessKey ?? "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+						"Region (us-east-1)": values.region ?? "us-east-1",
+					};
+					for (const [label, value] of Object.entries(typed)) {
+						const edit = container.querySelector(\`button[aria-label="Edit \${label}"]\`);
+						if (edit) await act(async () => { edit.click(); });
+						const input = container.querySelector(\`input[aria-label="\${label}"]\`);
+						await act(async () => { setValue(input, value); });
+						const save = container.querySelector(\`button[aria-label="Save \${label}"]\`);
+						if (save) await act(async () => { save.click(); });
+					}
 				};
 			}
 		`,
@@ -154,7 +159,8 @@ test("a successful save keeps the credentials row and drops the refusal block", 
 	const save = await renderPanel();
 	await save();
 	assert.ok(document.querySelector("body details"));
-	await save();
+	// The staged values are unchanged after a refusal, so a retry types a new secret to send them again.
+	await save({ secretAccessKey: "a-different-secret-access-key-0000000000" });
 
 	assert.equal(document.querySelector("body details"), null, "the refused report is cleared once the credentials save");
 	assert.equal(document.querySelector("body [role=alert]"), null);

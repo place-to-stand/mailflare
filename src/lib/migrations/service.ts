@@ -101,10 +101,19 @@ export async function applyPendingMigrations(db: D1Database): Promise<MigrationR
  * token-gated /setup flow, not to a scheduled job.
  */
 export async function applyPendingMigrationsIfInitialized(db: D1Database): Promise<string[]> {
+	// The bundled migrations are fixed for the life of an isolate, so once this one has seen the database
+	// up to date there is nothing to re-read every five minutes (D1 bills the ledger scan per row).
+	if (migrationsSettled.has(db)) return [];
 	if ((await getAppliedMigrationNames(db)).length === 0) return [];
 	const status = await getMigrationStatus(db);
-	if (status.pending.length === 0) return [];
+	if (status.pending.length === 0) {
+		if (status.ready) migrationsSettled.add(db);
+		return [];
+	}
 	const result = await applyPendingMigrations(db);
 	console.log(`Applied database migrations: ${result.applied.join(", ")}`);
+	if (result.ready) migrationsSettled.add(db);
 	return result.applied;
 }
+
+const migrationsSettled = new WeakSet<object>();

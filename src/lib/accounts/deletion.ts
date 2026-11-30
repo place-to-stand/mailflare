@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, lte, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, ne, not, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { calendarEvents, domains, driveItems, mailboxAccess, mailboxes, messageAttachments, messages, sessions, users } from "@/db/schema";
 import { canManageUsers, isPrimaryAdmin } from "@/lib/auth/admin";
@@ -140,12 +140,13 @@ async function purgeAccount(env: CloudflareEnv, account: typeof users.$inferSele
 		await deleteUnreferencedObjects(env, db, attachments.map((row) => row.key), { attachmentIds: attachments.map((row) => row.id) });
 	}
 	// Messages cascade with messages.user_id. Mail this user wrote in mailboxes they do not own belongs to that
-	// mailbox, so hand it to the mailbox owner instead of deleting it with the account.
+	// mailbox, so hand it to the mailbox owner instead of deleting it with the account. Private drafts stay the
+	// author's and go with the account: handing one over would make it the owner's own draft.
 	const ownedIds = owned.map((mailbox) => mailbox.id);
 	await db
 		.update(messages)
 		.set({ userId: sql`(SELECT ${mailboxes.userId} FROM ${mailboxes} WHERE ${mailboxes.id} = ${messages.mailboxId})` })
-		.where(and(eq(messages.userId, account.id), isNotNull(messages.mailboxId), ownedIds.length ? notInArray(messages.mailboxId, ownedIds) : undefined));
+		.where(and(eq(messages.userId, account.id), isNotNull(messages.mailboxId), not(messages.privateDraft), ownedIds.length ? notInArray(messages.mailboxId, ownedIds) : undefined));
 	await env.BUCKET.delete(account.avatarKey ?? avatarKeyFor(account.id));
 	await db.delete(users).where(eq(users.id, account.id));
 }

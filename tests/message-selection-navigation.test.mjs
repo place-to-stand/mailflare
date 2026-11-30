@@ -24,6 +24,8 @@ globalThis.ResizeObserver = class {
 	observe() {}
 	disconnect() {}
 };
+// The split layout picks one or two columns from its container width; jsdom lays nothing out.
+Object.defineProperty(dom.window.HTMLElement.prototype, "clientWidth", { configurable: true, get() { return 1400; } });
 
 const mock = new Map([
 	["next/navigation", `
@@ -99,6 +101,7 @@ export function usePageLoading() {}
 	["@/components/sidebar-mobile-utils", `
 export function useIsMobile() { return false; }
 export function useIsDesktop() { return globalThis.__testIsDesktop !== false; }
+export function useIsSingleColumnViewport() { return globalThis.__testIsDesktop === false; }
 export function useHasHover() { return true; }
 `],
 	["@/components/messages/use-conversation-view", `
@@ -208,15 +211,19 @@ globalThis.__testMailboxState = {
 	mailboxes: [],
 };
 
+// Like the real hook, each page keeps the same array and updater between renders: the split list's
+// continuous scroll reports every page back to its parent, and fresh values each render never settle.
+const messagePages = new Map();
+const updateMessages = () => {};
 globalThis.__testMessageList = (filters) => {
 	const offset = filters?.offset ?? 0;
-	const messages = allMessages.slice(offset, offset + 25);
+	if (!messagePages.has(offset)) messagePages.set(offset, allMessages.slice(offset, offset + 25));
 	return {
-		messages,
+		messages: messagePages.get(offset),
 		isLoading: false,
 		total: allMessages.length,
 		limit: 25,
-		updateMessages() {},
+		updateMessages,
 	};
 };
 
@@ -272,7 +279,8 @@ test("opening a message keeps the selection made while no message was open", asy
 });
 
 test("opening a message keeps the selection on a page other than the first", async (t) => {
-	const { container, cleanup } = await renderInbox();
+	// Only the full-width list is paged; the split list scrolls continuously (message-list-pages.tsx).
+	const { container, cleanup } = await renderInbox({ twoColumnReading: false });
 	t.after(cleanup);
 
 	const nextPage = container.querySelector('button[aria-label="list.nextPage"]');
@@ -291,7 +299,7 @@ test("opening a message keeps the selection on a page other than the first", asy
 		globalThis.__setTestPathname("/inbox/m26");
 	});
 
-	assert.equal(checkedBoxes(container).length, 1, "the sidebar list stays on the same page and keeps the selected row");
+	assert.equal(checkedBoxes(container).length, 1, "the list, hidden behind the reader, stays on the same page and keeps the selected row");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the focused message stays visible on the second page too");
 });
 

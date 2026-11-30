@@ -22,8 +22,9 @@ await build({
 			export { getBranding, updateBranding } from "./src/lib/branding/service.ts";
 			export { PATCH as updateForwarding } from "./src/app/api/settings/forwarding/route.ts";
 			export { createSession } from "./src/lib/auth/session.ts";
+			export { hashPassword } from "./src/lib/auth/password.ts";
 			export { SETUP_TOKEN_HEADER } from "./src/lib/auth/setup-token-utils.ts";
-			export { POST as createAlias, DELETE as deleteAlias } from "./src/app/api/mailboxes/[id]/aliases/route.ts";
+			export { POST as createAlias, PATCH as updateAlias, DELETE as deleteAlias } from "./src/app/api/mailboxes/[id]/aliases/route.ts";
 			export { POST as createDomainRule } from "./src/app/api/routing-rules/domain/route.ts";
 			export { PATCH as updateDomainRule, DELETE as deleteDomainRule } from "./src/app/api/routing-rules/domain/[id]/route.ts";
 			export { POST as register } from "./src/app/api/auth/register/route.ts";
@@ -50,8 +51,8 @@ await build({
 	logLevel: "silent",
 });
 const {
-	SqliteDatabase, applyMigrations, createSession, SETUP_TOKEN_HEADER,
-	createAlias, deleteAlias, createDomainRule, updateDomainRule, deleteDomainRule,
+	SqliteDatabase, applyMigrations, createSession, hashPassword, SETUP_TOKEN_HEADER,
+	createAlias, updateAlias, deleteAlias, createDomainRule, updateDomainRule, deleteDomainRule,
 	register, setupDomain, setupPrepare, createMailflareMcpHandler,
 	getDb, getMailboxAccessLevel, listAccessibleMailboxIds, getMailboxNotificationUserIds, getBranding, updateBranding, updateForwarding,
 } = await import(pathToFileURL(join(directory, "entry.mjs")).href);
@@ -117,6 +118,18 @@ test("a non-admin cannot delete an alias", async (t) => {
 	const response = await deleteAlias(f.request("/api/mailboxes/staff-mbx/aliases?aliasId=als", { as: "staff", method: "DELETE" }), f.params({ id: "staff-mbx" }));
 	assert.equal(response.status, 403);
 	assert.equal(f.count("SELECT COUNT(*) AS n FROM mailbox_aliases"), 1);
+});
+
+test("a non-admin cannot re-enable an alias an admin turned off", async (t) => {
+	const f = await fixture(t);
+	f.database.db.exec("INSERT INTO mailbox_aliases (id, mailbox_id, domain_id, local_part, enabled, created_at) VALUES ('als', 'staff-mbx', 'one', 'sales', 0, 1)");
+	const response = await updateAlias(
+		f.request("/api/mailboxes/staff-mbx/aliases", { as: "staff", method: "PATCH", body: { aliasId: "als", enabled: true } }),
+		f.params({ id: "staff-mbx" }),
+	);
+	assert.equal(response.status, 403);
+	assert.equal(f.count("SELECT COUNT(*) AS n FROM mailbox_aliases WHERE enabled = 1"), 0);
+	assert.equal(f.calls.length, 0, "no Cloudflare routing rule is restored");
 });
 
 test("an admin can still create aliases", async (t) => {
@@ -271,8 +284,10 @@ test("branding and forwarding work without a license", async (t) => {
 	const env = globalThis.__mailflareNodeEnv;
 	assert.equal((await updateBranding(env, { appName: "My Mail" })).appName, "My Mail");
 	assert.equal((await getBranding(env)).appName, "My Mail");
+	// Upstream now asks for fresh proof before forwarding changes; the password is enough here.
+	f.database.db.prepare("UPDATE users SET password_hash = ? WHERE id = 'staff'").run(hashPassword("staff-password-1"));
 	const response = await updateForwarding(f.request("/api/settings/forwarding", {
-		as: "staff", method: "PATCH", body: { forwardingEmail: "forward@example.com" },
+		as: "staff", method: "PATCH", body: { forwardingEmail: "forward@example.com", password: "staff-password-1" },
 	}));
 	assert.equal(response.status, 200);
 	assert.equal(f.database.db.prepare("SELECT forwarding_email FROM users WHERE id = 'staff'").get().forwarding_email, "forward@example.com");

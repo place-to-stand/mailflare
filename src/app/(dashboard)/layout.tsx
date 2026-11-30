@@ -1,7 +1,7 @@
 "use client";
 
 import { SkipToContent } from "@/components/skip-to-content";
-import { useEffect } from "react";
+import { Suspense, useEffect } from "react";
 import {  Sparkles } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { AuthGuard } from "@/components/auth/auth-guard";
@@ -28,6 +28,9 @@ import { useAssistantAvailability } from "./use-assistant-availability";
 import { RouteTitle } from "@/components/route-title";
 import { useAppBadge } from "@/hooks/use-app-badge";
 import { UndoToasts } from "@/components/messages/undo-toasts";
+import { Toaster } from "react-hot-toast";
+import { PromotionToast } from "@/components/messages/promotion-toast";
+import { SettingsModal } from "@/components/settings/settings-modal";
 
 export default function DashboardLayout({
   children,
@@ -58,7 +61,7 @@ export default function DashboardLayout({
             <MailSearchProvider>
               <ShortcutsProvider>
                 <RouteTitle />
-                <div className="grid h-dvh grid-cols-[minmax(0,1fr)] overflow-hidden bg-[#f6f8fc] transition-[grid-template-columns] md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]" style={{ transitionDuration: "var(--sidebar-transition-duration)" }}>
+                <div className="safe-area grid h-dvh grid-cols-[minmax(0,1fr)] overflow-hidden bg-[#f6f8fc] transition-[grid-template-columns] md:grid-cols-[var(--sidebar-width)_minmax(0,1fr)]" style={{ transitionDuration: "var(--sidebar-transition-duration)" }}>
                   <SkipToContent />
                   <SidebarAside>
                     <div className="h-full">
@@ -78,6 +81,7 @@ export default function DashboardLayout({
                         <HelpCircle className="h-5 w-5" />
                       </Link> */}
                       <LicenseIndicator />
+                      <Suspense fallback={null}><SettingsModal /></Suspense>
                       {assistantEnabled && <Button type="button" variant="ghost" size="sm" className={assistantOpen ? "bg-blue-50 text-blue-700" : "text-neutral-600"} onClick={() => { setAssistantOpen((current) => !current); setAssistantFullSize(false); }} aria-label={assistantOpen ? t("agent.assistant.close") : t("agent.assistant.open")} aria-expanded={assistantOpen} aria-controls="email-assistant-panel"><Sparkles className="h-5 w-5" /></Button>}
                       <MailboxSelector />
                     </header>
@@ -95,6 +99,8 @@ export default function DashboardLayout({
                   </div>
                   <FloatingComposer showButton />
                   <UndoToasts />
+                  <Toaster position="bottom-left" containerClassName="text-sm" />
+                  <PromotionToast />
                 </div>
               </ShortcutsProvider>
             </MailSearchProvider>

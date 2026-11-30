@@ -96,7 +96,7 @@ export async function POST(request: Request, { params }: MailboxRouteParams) {
 	const env = getEnv();
 	const user = await requireUser(env, request);
 	// Fork: an alias claims an address on the domain owner's domains (postmaster@,
-	// admin@, a colleague's address), so only admins may add or remove them.
+	// admin@, a colleague's address), so only admins may add, change or remove them.
 	if (!isAdmin(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	const parsed = mailboxAliasBodySchema.safeParse(await request.json());
 	if (!parsed.success) {
@@ -208,6 +208,8 @@ export async function PATCH(request: Request, { params }: MailboxRouteParams) {
 	const { id } = await params;
 	const env = getEnv();
 	const user = await requireUser(env, request);
+	// Fork: re-enabling an alias restores its routing rule, so it is admin-only like adding one.
+	if (!isAdmin(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	const parsed = updateMailboxAliasSchema.safeParse(await request.json());
 	if (!parsed.success) {
 		return NextResponse.json({ error: "Invalid alias update" }, { status: 400 });
@@ -261,7 +263,7 @@ export async function DELETE(request: Request, { params }: MailboxRouteParams) {
 	const env = getEnv();
 	const user = await requireUser(env, request);
 	// Fork: an alias claims an address on the domain owner's domains (postmaster@,
-	// admin@, a colleague's address), so only admins may add or remove them.
+	// admin@, a colleague's address), so only admins may add, change or remove them.
 	if (!isAdmin(user)) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	const aliasId = new URL(request.url).searchParams.get("aliasId");
 	if (!aliasId) return NextResponse.json({ error: "Alias is required" }, { status: 400 });

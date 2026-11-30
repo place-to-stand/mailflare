@@ -46,7 +46,8 @@ async function fixture(t) {
 	database.db.prepare(`INSERT INTO users
 		(id, email, password_hash, name, role, is_primary_admin, can_manage_users, can_manage_mailboxes, totp_secret, totp_enabled, require_second_factor, created_at)
 		VALUES ('alice', 'alice@one.test', 'hash', 'Alice', 'user', 0, 0, 0, ?, 1, 1, 1)`).run(secret);
-	const env = { DB: database, MAILFLARE_RUNTIME: "node", APP_URL: "https://mail.test" };
+	// Fork: the device route answers 404 unless DEVICE_SIGN_IN=enabled.
+	const env = { DB: database, MAILFLARE_RUNTIME: "node", APP_URL: "https://mail.test", DEVICE_SIGN_IN: "enabled" };
 	globalThis.__mailflareNodeEnv = env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	const counter = totpCounter();

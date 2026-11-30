@@ -174,7 +174,7 @@ export default {
 		const env = withDatabase(withStorage(rawEnv));
 		// Fork: Workers Builds only deploys, so the cron applies the migrations a release brings even with
 		// auto-update off (the update workflow is removed here).
-		ctx.waitUntil(applyPendingMigrationsIfInitialized(env.DB));
+		ctx.waitUntil(applyPendingMigrationsIfInitialized(env.DB).catch((error) => console.error("Cron migration failed", error)));
 		const now = new Date(controller.scheduledTime);
 		// Both crons run the frequent jobs; the daily ones belong to 02:00 UTC alone. The lists are shared with
 		// the self-hosted scheduler and the Vercel cron routes (src/lib/scheduled/jobs.ts).

@@ -20,6 +20,12 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
 globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
+// The revamped list measures its toolbar; jsdom has no ResizeObserver.
+globalThis.ResizeObserver = class {
+	observe() {}
+	unobserve() {}
+	disconnect() {}
+};
 
 const mocks = new Map([
 	["next/link", `
@@ -272,7 +278,7 @@ test("refresh keeps the current filters and page, and preserves the selection", 
 		],
 		counts: [() => jsonResponse(countsBody())],
 	});
-	const { container, cleanup } = await renderPage(true);
+	const { container, cleanup } = await renderPage(); // the compact split list loads more on scroll and has no page buttons
 	t.after(cleanup);
 
 	await act(async () => {

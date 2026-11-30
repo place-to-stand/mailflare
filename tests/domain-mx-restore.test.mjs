@@ -56,6 +56,7 @@ const flow = await bundle(
 		"@/lib/domains/resend-receiving": "export async function setupResendReceiving(){}export async function removeResendReceiving(){}export async function hasResendReceivingConfig(){return false}",
 		"@/lib/aws/ses-receiving": "export async function setupSesReceiving(){}export async function removeSesReceiving(){}export async function hasSesReceivingConfig(){return false}",
 		"@/lib/mailboxes/domain-addresses": "export async function ensureMailboxDomainRouting(){}",
+		"@/lib/domains/provider-state": "export async function readProviderState(env,domain,kind,load){return load()}export async function saveProviderState(){}export async function readSavedProviderStates(){return {}}export async function clearProviderStates(){}",
 	},
 );
 

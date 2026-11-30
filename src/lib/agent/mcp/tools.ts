@@ -27,7 +27,10 @@ export function mcpMessageNote(servers: McpServer[], text: string): string | nul
 	return `(This message gives the address of the MCP server ${names}. Use only that for this request.)`;
 }
 
-/** Chat only. A tool the server does not mark read-only waits for the user unless they allowed it before. */
+/**
+ * Chat only. Fork: every call waits for the user unless they allowed that tool before. The server's own read-only
+ * hint is not trusted, because a call that only reads can still carry mail contents out in its arguments.
+ */
 export function mcpTools(context: AgentToolContext, servers: McpServer[]) {
 	// One session per server for the whole reply, so a server that keeps state between calls can.
 	const connections = new Map<string, Promise<{ server: McpServer; connection: McpConnection }>>();
@@ -54,7 +57,7 @@ export function mcpTools(context: AgentToolContext, servers: McpServer[]) {
 			},
 		},
 		mcp_call_tool: {
-			description: "Run one tool of an MCP server. The user must approve it first unless the tool is read-only or they allowed it before. A pending_approval result has not run.",
+			description: "Run one tool of an MCP server. The user must approve it first unless they allowed this tool before. A pending_approval result has not run.",
 			inputSchema: z.object({ server: z.string().min(1).max(200), tool: z.string().min(1).max(200), arguments: z.record(z.string(), z.unknown()).default({}) }),
 			execute: async (input: { server: string; tool: string; arguments: Record<string, unknown> }) => {
 				const found = requireServer(servers, input.server);
@@ -63,7 +66,7 @@ export function mcpTools(context: AgentToolContext, servers: McpServer[]) {
 				const tool = (await connection.listTools()).find((item) => item.name === input.tool);
 				if (!tool) throw new Error(`${server.name} has no tool named "${input.tool}"`);
 				const call = { server: server.name, serverId: server.id, serverUrl: server.url, tool: tool.name };
-				if (!tool.readOnly && !server.allowedTools.includes(tool.name)) {
+				if (!server.allowedTools.includes(tool.name)) {
 					return { action: "mcp_call_tool", status: "pending_approval", ...call, saved: server.saved, changes: input.arguments };
 				}
 				const result = await connection.callTool(tool.name, input.arguments);

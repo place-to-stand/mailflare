@@ -222,7 +222,8 @@ test("mailbox owners who cannot create mailboxes on the domain cannot add aliase
 	const f = await fixture(t);
 	for (const [actor, mailboxId, domainId] of [["remote", "m-remote", "two"], ["sam", "m-sales", "one"]]) {
 		const response = await aliases.POST(f.request(actor, `/api/mailboxes/${mailboxId}/aliases`, "POST", { localPart: "postmaster", domainId }), context(mailboxId));
-		assert.equal(response.status, 404);
+		// Fork: aliases are admin-only, so a non-admin is refused before the domain check.
+		assert.equal(response.status, 403);
 	}
 	assert.equal(f.sql.prepare("SELECT count(*) AS count FROM mailbox_aliases").get().count, 0);
 });

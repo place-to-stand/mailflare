@@ -123,7 +123,7 @@ The chat assistant can use remote MCP servers (Streamable HTTP, public `https://
 - **Add:** **Settings → MCP credentials** (edit and test before saving), or paste details into chat: `mcpServers` JSON, `url:` / `token:` lines, or an address in a message mentioning MCP.
 - **Tokens:** removed from chat messages before storage or AI use. A token-like text with no server address is not sent.
 - **Saving:** Mailflare asks whether to save. Unsaved servers last for that chat. **Always save** (per browser) stops asking. Up to 20 per account. Saved tokens are never shown again. An empty token on edit keeps the old one, unless the address changed.
-- **Approval:** a tool not marked read-only runs only after **Run**; **Deny** refuses. **Always allow this tool** works for saved servers; **Ask again** in settings undoes it.
+- **Approval:** every tool runs only after **Run** (this fork asks even for tools the server marks read-only); **Deny** refuses. **Always allow this tool** works for saved servers; **Ask again** in settings undoes it.
 
 ### Token encryption
 

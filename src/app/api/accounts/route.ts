@@ -8,7 +8,6 @@ import { deleteAccounts } from "@/lib/accounts/deletion";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { createAccountResponse } from "./create";
 import { accountListItemFromUser, listAccountsForAdmin, requireTeamAdmin, withoutAccountContacts } from "./utils";
-import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 
 export async function GET(request: Request) {
 	const access = await requireTeamAdmin(request);

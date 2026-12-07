@@ -236,8 +236,13 @@ export async function getUpdateStatus(
   };
 }
 
+const FORK_SELF_UPDATE_DISABLED = true;
+
 /** `target` is the release tag or commit the update was offered for; the workflow installs exactly that. */
 export async function dispatchUpdateWorkflow(target?: string) {
+  // Fork: this install updates only through reviewed pull requests to place-to-stand/mailflare, so the
+  // upstream self-update (manual button and auto-update cron) never dispatches a workflow, whatever is configured.
+  if (FORK_SELF_UPDATE_DISABLED) throw new Error("Self-update is turned off on this install.");
   const env = getEnv();
 
   const config = getDispatchConfig(env);

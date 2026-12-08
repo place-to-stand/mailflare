@@ -146,7 +146,7 @@
     "tsx": "^4.23.15",
     "typescript": "^5.7.4",
     "vite": "npm:@voidzero-dev/vite-plus-core@1.0.0",
-    "vite-plus": "1.0.0",
+    "vite-plus": "1.5.1",
     "wrangler": "^4.169.1"
   },
   "overrides": {

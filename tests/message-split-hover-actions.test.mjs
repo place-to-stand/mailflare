@@ -18,14 +18,12 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 	globalThis[key] = key === "window" ? dom.window : dom.window[key];
 }
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
-globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
-globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
-// The revamped list measures its toolbar; jsdom has no ResizeObserver.
 globalThis.ResizeObserver = class {
 	observe() {}
-	unobserve() {}
 	disconnect() {}
 };
+globalThis.requestAnimationFrame = dom.window.requestAnimationFrame.bind(dom.window);
+globalThis.cancelAnimationFrame = dom.window.cancelAnimationFrame.bind(dom.window);
 globalThis.localStorage = dom.window.localStorage;
 globalThis.sessionStorage = dom.window.sessionStorage;
 
@@ -41,7 +39,6 @@ export const Button = React.forwardRef(function Button({ children, variant, size
   return React.createElement("button", { ref, className, ...props }, children);
 });
 export function Tooltip({ children }) { return children; }
-export function Skeleton(props) { return React.createElement("div", props); }
 export function Dialog({ open, children }) {
   return open ? React.createElement("div", { "data-testid": "snooze-dialog" }, children) : null;
 }
@@ -50,6 +47,7 @@ export function DialogHeader({ children }) { return React.createElement("div", n
 export function DialogDescription({ children }) { return React.createElement("div", null, children); }
 export function DialogTitle({ children }) { return React.createElement("h2", null, children); }
 export function Input(props) { return React.createElement("input", props); }
+export function Skeleton(props) { return React.createElement("div", props); }
 export function Checkbox({ className, ...props }) { return React.createElement("input", { type: "checkbox", className, ...props }); }
 export async function confirmDestructive(message) {
   globalThis.__confirmations?.push(message);
@@ -63,8 +61,8 @@ import React from "react";
 function Icon(props) { return React.createElement("span", { "aria-hidden": "true", ...props }); }
 export const Archive = Icon;
 export const ArchiveRestore = Icon;
-export const Calendar04 = Icon;
 export const CalendarClock = Icon;
+export const Calendar04 = Icon;
 export const ChevronLeft = Icon;
 export const ChevronRight = Icon;
 export const Clock = Icon;
@@ -253,9 +251,8 @@ test("the compact rail keeps a small primary set and reaches the rest from overf
 
 	const rail = container.querySelector("div.absolute");
 	assert.ok(rail, "the action rail is absolute inside the row");
-	// 81684ad restyled the rail: it sits on the row's own surface and fades into it instead of a floating pill.
-	assert.match(rail.className, /(^|\s)bg-\(--row-bg\)(\s|$)/, "the rail uses the row's surface, active or not");
-	assert.match(rail.className, /(^|\s)bottom-0(\s|$)/, "the rail sits at the bottom edge of the row");
+	assert.match(rail.className, /(^|\s)bg-\(--row-bg\)(\s|$)/, "the rail takes the surface of its row");
+	assert.match(rail.className, /(^|\s)bottom-0(\s|$)/, "the rail sits in the corner instead of spanning the row");
 	assert.match(rail.className, /has-\[\[data-state=open\]\]:opacity-100/, "the pill stays visible while the overflow menu is open");
 	assert.doesNotMatch(rail.className, /(^|\s)inset-y-0(\s|$)/, "the rail has no full-height dead click area");
 	assert.equal(container.querySelector('[aria-label="actions.unsubscribe"]')?.dataset.iconOnly, "true", "the unsubscribe action is icon-sized in the compact rail");
@@ -278,7 +275,7 @@ test("the compact rail keeps a small primary set and reaches the rest from overf
 		compact: true,
 		active: false,
 	});
-	assert.match(container.querySelector("div.absolute").className, /(^|\s)bg-\(--row-bg\)(\s|$)/, "a normal row uses the row surface");
+	assert.match(container.querySelector("div.absolute").className, /(^|\s)bg-\(--row-bg\)(\s|$)/);
 	assert.ok(menuItem(container, "common.markUnread"), "the overflow action follows the current read state");
 });
 
@@ -700,13 +697,12 @@ function rowActions(container, messageId) {
 	return container.querySelector(`[data-testid="row-actions"][data-message-id="${messageId}"]`);
 }
 
-test("the compact list exposes actions only beside an open desktop reader", async () => {
-	// Pages mounted side by side share the list caches and re-render each other without end, so each is unmounted before the next.
+test("the compact list exposes actions only beside an open desktop reader", async (t) => {
 	const open = await renderFolderPage({ selectedMessageId: "m1" });
+	t.after(open.cleanup);
 	const activeActions = rowActions(open.container, "m1");
 	assert.ok(activeActions, "the open row keeps its hover actions in the split list");
 	assert.equal(activeActions.dataset.compact, "true");
-	// The rail now takes the row's surface through --row-bg, so the row no longer tells it whether it is active.
 	assert.ok(rowActions(open.container, "m2"), "every eligible row can be acted on from the list");
 	assert.match(
 		rowActions(open.container, "m2").parentElement.className,
@@ -714,51 +710,47 @@ test("the compact list exposes actions only beside an open desktop reader", asyn
 		"keyboard focus uses the same row surface as the rail",
 	);
 
-	// The split layout now hides the tablet list by measuring its container (ResizeObserver), not
-	// through useIsDesktop, and jsdom has no layout to measure, so that case is left to the browser.
-
-	await open.cleanup();
 	const coarse = await renderFolderPage({ selectedMessageId: "m1", hover: false });
+	t.after(coarse.cleanup);
 	assert.equal(rowActions(coarse.container, "m1"), null, "wide touch screens get no invisible hover-only rail");
 
-	await coarse.cleanup();
 	const mobile = await renderFolderPage({ selectedMessageId: "m1", desktop: false, mobile: true, hover: false });
+	t.after(mobile.cleanup);
 	assert.equal(rowActions(mobile.container, "m1"), null, "mobile keeps its swipe-only rows");
 
-	await mobile.cleanup();
 	const starred = await renderFolderPage({ config: starredFolderConfig, selectedMessageId: "m1" });
+	t.after(starred.cleanup);
 	assert.equal(rowActions(starred.container, "m1"), null, "mixed views keep no ambiguous folder action");
 
-	await starred.cleanup();
 	for (const config of [archivedFolderConfig, spamFolderConfig, trashFolderConfig]) {
 		const folder = await renderFolderPage({
 			config,
 			selectedMessageId: "m1",
 			messages: [listMessage("m1", { status: config.folder })],
 		});
+		t.after(folder.cleanup);
 		assert.ok(rowActions(folder.container, "m1"), `${config.folder} rows get the action that leaves the folder`);
-		await folder.cleanup();
 	}
 
 	const customConfig = { ...inboxFolderConfig, folderId: "folder-1", hrefPrefix: "/folders/folder-1", title: "Projects" };
 	const custom = await renderFolderPage({ config: customConfig, selectedMessageId: "m1" });
+	t.after(custom.cleanup);
 	assert.ok(rowActions(custom.container, "m1"), "custom folders get the action that leaves the folder");
 
-	await custom.cleanup();
 	const sent = await renderFolderPage({
 		config: sentFolderConfig,
 		selectedMessageId: "m1",
 		messages: [listMessage("m1", { direction: "outbound", status: "sent" })],
 	});
+	t.after(sent.cleanup);
 	assert.equal(rowActions(sent.container, "m1"), null, "sent keeps no folder action");
 
-	await sent.cleanup();
 	const outbound = await renderFolderPage({
 		selectedMessageId: "m1",
 		messages: [listMessage("m1", { direction: "outbound" })],
 	});
+	t.after(outbound.cleanup);
 	assert.equal(rowActions(outbound.container, "m1"), null, "direction eligibility stays unchanged");
-	await outbound.cleanup();
 });
 
 test("restoring or unarchiving the open message returns to its list", async (t) => {

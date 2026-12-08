@@ -24,8 +24,9 @@ globalThis.ResizeObserver = class {
 	observe() {}
 	disconnect() {}
 };
-// The split layout picks one or two columns from its container width; jsdom lays nothing out.
-Object.defineProperty(dom.window.HTMLElement.prototype, "clientWidth", { configurable: true, get() { return 1400; } });
+
+// jsdom does no layout; the split view measures its container to decide whether two columns fit.
+Object.defineProperty(dom.window.HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1200 });
 
 const mock = new Map([
 	["next/navigation", `
@@ -101,8 +102,8 @@ export function usePageLoading() {}
 	["@/components/sidebar-mobile-utils", `
 export function useIsMobile() { return false; }
 export function useIsDesktop() { return globalThis.__testIsDesktop !== false; }
-export function useIsSingleColumnViewport() { return globalThis.__testIsDesktop === false; }
 export function useHasHover() { return true; }
+export function useIsSingleColumnViewport() { return globalThis.__testIsDesktop === false; }
 `],
 	["@/components/messages/use-conversation-view", `
 export function useConversationView() { return [true, () => {}]; }
@@ -211,20 +212,13 @@ globalThis.__testMailboxState = {
 	mailboxes: [],
 };
 
-// Like the real hook, each page keeps the same array and updater between renders: the split list's
-// continuous scroll reports every page back to its parent, and fresh values each render never settle.
-const messagePages = new Map();
+// The real hook keeps one list per page; a new array on every render would loop the effects that watch it.
 const updateMessages = () => {};
+const pages = new Map();
 globalThis.__testMessageList = (filters) => {
 	const offset = filters?.offset ?? 0;
-	if (!messagePages.has(offset)) messagePages.set(offset, allMessages.slice(offset, offset + 25));
-	return {
-		messages: messagePages.get(offset),
-		isLoading: false,
-		total: allMessages.length,
-		limit: 25,
-		updateMessages,
-	};
+	if (!pages.has(offset)) pages.set(offset, allMessages.slice(offset, offset + 25));
+	return { messages: pages.get(offset), isLoading: false, total: allMessages.length, limit: 25, updateMessages };
 };
 
 async function renderInbox({ desktop = true, twoColumnReading = true } = {}) {
@@ -279,8 +273,8 @@ test("opening a message keeps the selection made while no message was open", asy
 });
 
 test("opening a message keeps the selection on a page other than the first", async (t) => {
-	// Only the full-width list is paged; the split list scrolls continuously (message-list-pages.tsx).
-	const { container, cleanup } = await renderInbox({ twoColumnReading: false });
+	// Only the full-width list pages with buttons; the split view scrolls continuously.
+	const { container, cleanup } = await renderInbox({ desktop: false });
 	t.after(cleanup);
 
 	const nextPage = container.querySelector('button[aria-label="list.nextPage"]');
@@ -299,7 +293,7 @@ test("opening a message keeps the selection on a page other than the first", asy
 		globalThis.__setTestPathname("/inbox/m26");
 	});
 
-	assert.equal(checkedBoxes(container).length, 1, "the list, hidden behind the reader, stays on the same page and keeps the selected row");
+	assert.equal(checkedBoxes(container).length, 1, "the list stays on the same page and keeps the selected row");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the focused message stays visible on the second page too");
 });
 
@@ -327,22 +321,22 @@ test("the folder list stays mounted while reading and after returning to the fol
 
 	const list = container.querySelector('[role="list"]');
 	assert.ok(list, "the folder list is rendered by the layout");
-	assert.equal(list.closest('[aria-hidden="true"]'), null, "the list is exposed while no message is open");
+	assert.ok(list.closest('[aria-hidden="true"]') === null, "the list is exposed while no message is open");
 
 	await act(async () => {
 		globalThis.__setTestPathname("/inbox/m1");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "opening a message does not remount the list");
+	assert.ok(container.querySelector('[role="list"]') === list, "opening a message does not remount the list");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the message detail is shown");
-	assert.equal(list.closest('[aria-hidden="true"]'), null, "the split list stays interactive");
+	assert.ok(list.closest('[aria-hidden="true"]') === null, "the split list stays interactive");
 
 	await act(async () => {
 		globalThis.__setTestPathname("/inbox");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "returning to the folder does not remount the list");
-	assert.equal(container.querySelector('[data-testid="message-detail"]'), null, "the message detail is closed");
+	assert.ok(container.querySelector('[role="list"]') === list, "returning to the folder does not remount the list");
+	assert.ok(container.querySelector('[data-testid="message-detail"]') === null, "the message detail is closed");
 });
 
 test("a single-column reader keeps the list mounted but hidden", async (t) => {
@@ -356,7 +350,7 @@ test("a single-column reader keeps the list mounted but hidden", async (t) => {
 		globalThis.__setTestPathname("/inbox/m1");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "opening a message does not remount the list");
+	assert.ok(container.querySelector('[role="list"]') === list, "opening a message does not remount the list");
 	assert.ok(list.closest('[aria-hidden="true"]'), "the hidden list is kept out of the accessibility tree");
 	assert.ok(container.querySelector('[data-testid="message-detail"]'), "the message detail covers the reader");
 
@@ -364,6 +358,6 @@ test("a single-column reader keeps the list mounted but hidden", async (t) => {
 		globalThis.__setTestPathname("/inbox");
 	});
 
-	assert.equal(container.querySelector('[role="list"]'), list, "returning to the folder keeps the same list");
-	assert.equal(list.closest('[aria-hidden="true"]'), null, "the list is exposed again");
+	assert.ok(container.querySelector('[role="list"]') === list, "returning to the folder keeps the same list");
+	assert.ok(list.closest('[aria-hidden="true"]') === null, "the list is exposed again");
 });

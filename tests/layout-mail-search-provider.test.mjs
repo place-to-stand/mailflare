@@ -47,7 +47,6 @@ test("every route group layout that renders a NavItem sidebar mounts MailSearchP
 			assert.ok(openAt < navAt && navAt < closeAt, `${name} renders <${nav}> outside MailSearchProvider`);
 		}
 	}
-	// Settings became a modal over the mail pages (0b5706c), so its layout no longer draws a sidebar.
 	assert.ok(checked >= 2, `expected the admin and dashboard layouts, checked ${checked}`);
 });
 

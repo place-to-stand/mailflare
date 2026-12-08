@@ -16,7 +16,11 @@ export function isPastSchedule(value: string | undefined, now = Date.now()): boo
 
 export async function parseSendRequest(request: Request, maxBytes: number): Promise<SendRequestPayload> {
 	if (!request.headers.get("content-type")?.includes("multipart/form-data")) {
-		return readJsonBody<SendRequestPayload>(request, maxBytes);
+		// Fork: JSON cannot carry file bytes, and an attachment without bytes is copied from its r2Key at send
+		// time, so a client-supplied JSON attachment could mail out any object in the bucket. Files come only as
+		// multipart uploads or from the caller's own draft (route.ts adds those after checking ownership).
+		const body = await readJsonBody<SendRequestPayload>(request, maxBytes);
+		return { ...body, attachments: [] };
 	}
 
 	const form = await readFormDataBody(request, maxBytes);

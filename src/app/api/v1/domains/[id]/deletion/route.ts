@@ -7,9 +7,7 @@ import { getDomainForUser } from "@/lib/domains/service";
 
 type Params = { params: Promise<{ id: string }> };
 
-type Authorized = { error?: undefined; env: CloudflareEnv; userId: string; domain: NonNullable<Awaited<ReturnType<typeof getDomainForUser>>> };
-
-async function authorize(request: Request, { params }: Params): Promise<{ error: Response } | Authorized> {
+async function authorize(request: Request, { params }: Params) {
 	const env = getEnv();
 	const auth = await authenticateAdminApiKey(env, request, "domains");
 	if (!auth) return { error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };

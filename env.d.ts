@@ -35,8 +35,10 @@ interface CloudflareEnv {
 	LOGIN_RATE_LIMIT?: RateLimit;
 	/** Mobile device sign-in (`/api/auth/device`), stricter than the web login. */
 	DEVICE_LOGIN_RATE_LIMIT?: RateLimit;
-	/** CalDAV/CardDAV requests per app password (600 per minute) and writes per user. */
+	/** CalDAV/CardDAV requests per app password (600 per minute). */
 	DAV_RATE_LIMIT?: RateLimit;
+	/** CalDAV/CardDAV writes (PUT, DELETE) per user, 120 per minute. */
+	DAV_WRITE_RATE_LIMIT?: RateLimit;
 	/** APNs auth key for the mobile push relay (src/lib/push/native.ts). */
 	APNS_KEY_ID?: string;
 	APNS_TEAM_ID?: string;
@@ -84,6 +86,7 @@ interface CloudflareEnv {
 	DEVICE_SIGN_IN?: string;
 	/** Shared secret the Cloudflare email relay signs inbound webhooks with (self-hosted only). */
 	INBOUND_WEBHOOK_SECRET?: string;
+	BACKUP_RECOVERY_SECRET?: string;
 	/** "1" refuses relays that do not sign the header map with a timestamp (relay Worker v2). */
 	INBOUND_REQUIRE_SIGNED_HEADERS?: string;
 	/** Cloudflare account id, needed for the Email Sending REST API off Workers. */

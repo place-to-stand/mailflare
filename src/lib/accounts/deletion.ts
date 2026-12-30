@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, isNull, lte, ne, not, notInArray, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, lte, ne, not, notInArray, sql } from "drizzle-orm";
 import { getDb } from "@/db";
 import { domains, mailboxAccess, mailboxes, messages, sessions, users } from "@/db/schema";
 import { EXTERNAL_ZONE_ID } from "@/lib/domains/external";

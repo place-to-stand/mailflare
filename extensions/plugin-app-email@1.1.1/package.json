@@ -1,0 +1,224 @@
+{
+	"name": "@mailflare/plugin-app-email",
+	"version": "1.1.1",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./pages": "./src/pages.tsx",
+		"./routes": "./src/routes.ts"
+	},
+	"mailflare": {
+		"id": "app-email",
+		"name": "Email",
+		"description": "Mailboxes, sending and receiving, the inbox, composer and mail settings.",
+		"author": "Cowork Inc",
+		"longDescription": "Email is the main mail app. It gives you mailboxes on your own domains, the inbox, folders, labels, search, the composer, drafts, scheduled and undoable sends, and mail settings.\n\nIt receives and sends mail through the mail providers you set up per domain, and handles threading, spam filtering, routing rules, auto-replies, follow-up reminders, templates and shared mailboxes. Other mail programs can connect over JMAP.\n\nSeveral other plugins add to it, such as read receipts, conversation notes and extra accounts. Mailflare can run without Email, but then no mail is received or sent.",
+		"kind": "app",
+		"legacy": true,
+		"required": false,
+		"requires": {},
+		"uses": {
+			"app-contacts": "^1.0.0",
+			"app-drive": "^1.0.0"
+		},
+		"mailflare": ">=0.7.0",
+		"capabilities": [],
+		"tables": [
+			"auto_reply_deliveries",
+			"conversation_labels",
+			"conversation_notes",
+			"email_templates",
+			"folders",
+			"follow_ups",
+			"jmap_change_floor",
+			"jmap_changes",
+			"jmap_mailbox_revisions",
+			"jmap_query_cache",
+			"mailbox_access",
+			"mailbox_aliases",
+			"mailbox_promotion_settings",
+			"mailbox_sender_preferences",
+			"mailboxes",
+			"message_action_undo_claims",
+			"message_attachments",
+			"messages",
+			"outbound_jobs",
+			"send_as_addresses",
+			"shared_attachment_links",
+			"spam_feedback",
+			"spam_reputation",
+			"spam_token_stats"
+		],
+		"app": {
+			"href": "/inbox",
+			"labelKey": "apps.email",
+			"menu": true,
+			"order": 10,
+			"routes": [
+				"messages",
+				"send",
+				"drafts",
+				"folders",
+				"mailboxes",
+				"follow-ups",
+				"templates",
+				"subscriptions",
+				"jmap",
+				"well-known/jmap"
+			],
+			"pages": [
+				"/inbox",
+				"/sent",
+				"/drafts",
+				"/archived",
+				"/spam",
+				"/trash",
+				"/starred",
+				"/snoozed",
+				"/scheduled",
+				"/promotions",
+				"/folders",
+				"/labels"
+			],
+			"settings": [
+				{
+					"scope": "admin",
+					"page": "admin/general",
+					"label": "admin.nav.general",
+					"icon": "settings",
+					"permission": "primary",
+					"search": [
+						"general.attachments",
+						"general.maxAttachments",
+						"general.appliesToMax",
+						"general.directAttach",
+						"general.linksExpire",
+						"general.sendAs",
+						"spamFilter.brands"
+					]
+				},
+				{
+					"scope": "admin",
+					"page": "admin/mailboxes",
+					"label": "admin.nav.mailboxes",
+					"icon": "mail",
+					"permission": "none",
+					"address": "/mailboxes",
+					"description": "admin.section.mailboxes",
+					"search": [
+						"mailboxes.",
+						"mailbox."
+					]
+				},
+				{
+					"scope": "admin",
+					"page": "admin/deliverability",
+					"label": "admin.nav.deliverability",
+					"icon": "shield-alert",
+					"permission": "domains",
+					"address": "/deliverability",
+					"search": [
+						"deliverability.",
+						"dmarc.",
+						"mtasts.",
+						"tls."
+					]
+				},
+				{
+					"scope": "admin",
+					"page": "admin/routing",
+					"label": "admin.nav.routing",
+					"icon": "route",
+					"permission": "domains",
+					"address": "/routing",
+					"search": [
+						"routingAdmin."
+					]
+				},
+				{
+					"scope": "admin",
+					"page": "admin/webhooks",
+					"label": "admin.nav.webhooks",
+					"icon": "webhook",
+					"permission": "primary",
+					"address": "/webhooks",
+					"search": [
+						"webhooks."
+					]
+				},
+				{
+					"scope": "user",
+					"page": "settings/inbox",
+					"address": "inbox",
+					"label": "settings.nav.inbox",
+					"icon": "inbox",
+					"mainPage": true,
+					"search": [
+						"settingsPage.inbox.",
+						"settings.recipient.",
+						"settings.compose.",
+						"settings.shortcuts.",
+						"settings.spam.",
+						"settings.promotions.",
+						"settings.remoteContent.",
+						"settings.trash.",
+						"settings.autoReply.",
+						"settings.reading.",
+						"settings.threading.",
+						"settings.signature.",
+						"rules.",
+						"routing."
+					],
+					"children": [
+						{
+							"id": "subscriptions",
+							"label": "navigation.subscriptions"
+						},
+						{
+							"id": "rules",
+							"label": "settings.nav.rules"
+						},
+						{
+							"id": "send-as",
+							"label": "settingsPage.inbox.sendAs",
+							"when": "send-as"
+						}
+					]
+				},
+				{
+					"scope": "user",
+					"page": "admin/mailboxes",
+					"address": "mailboxes",
+					"label": "admin.nav.mailboxes",
+					"icon": "mail",
+					"permission": "mailboxes",
+					"search": [
+						"mailboxes.",
+						"mailbox.",
+						"aliases."
+					]
+				}
+			]
+		},
+		"files": [
+			{
+				"table": "messages",
+				"column": "raw_r2_key"
+			},
+			{
+				"table": "message_attachments",
+				"column": "r2_key"
+			}
+		],
+		"needs": {"spam-filter": "email-spamml@0.2.1"},
+		"sdk": "^1.4.0",
+		"isolated": true,
+		"dataRemoval": "empty",
+		"repository": "coworkinc/plugin-app-email"
+	},
+	"dependencies": {
+		"@mailflare/plugin-sdk": "*"
+	},
+	"license": "AGPL-3.0-only"
+}

@@ -1,0 +1,34 @@
+{
+	"name": "@mailflare/plugin-email-spamlite",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./ui": "./src/ui.tsx"
+	},
+	"mailflare": {
+		"id": "email-spamlite",
+		"name": "Spam filter (SpamLite)",
+		"description": "Rule-based spam filter that learns from what you report.",
+		"kind": "feature",
+		"requires": {
+			"app-email": "^1.0.0"
+		},
+		"mailflare": ">=0.7.0",
+		"provides": "spam-filter",
+		"sdk": "^1.3.0",
+		"capabilities": [
+			"messages:content"
+		],
+		"repository": "coworkinc/plugin-email-spamlite"
+	},
+	"dependencies": {
+		"@mailflare/plugin-sdk": "*",
+		"drizzle-orm": "*"
+	},
+	"peerDependencies": {
+		"react": "*"
+	},
+	"license": "AGPL-3.0-only"
+}

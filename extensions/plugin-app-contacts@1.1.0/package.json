@@ -1,0 +1,62 @@
+{
+	"name": "@mailflare/plugin-app-contacts",
+	"version": "1.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./routes": "./src/routes.ts",
+		"./pages": "./src/pages.tsx"
+	},
+	"mailflare": {
+		"id": "app-contacts",
+		"name": "Contacts",
+		"description": "Address book and recipient lookup.",
+		"kind": "app",
+		"legacy": true,
+		"requires": {},
+		"uses": {},
+		"mailflare": ">=0.7.0",
+		"capabilities": [],
+		"tables": [
+			"contact_details",
+			"dav_cards"
+		],
+		"app": {
+			"href": "/contacts",
+			"labelKey": "navigation.contacts",
+			"menu": true,
+			"order": 50,
+			"routes": [
+				"contacts",
+				"import/contacts"
+			],
+			"pages": [
+				"/contacts"
+			],
+			"entries": {
+				"routes": true,
+				"pages": true
+			},
+			"settings": [
+				{
+					"scope": "admin",
+					"page": "admin/general",
+					"label": "admin.nav.general",
+					"icon": "users",
+					"permission": "primary",
+					"search": [
+						"general.dav"
+					]
+				}
+			]
+		},
+		"sdk": "^1.4.0",
+		"isolated": true,
+		"repository": "coworkinc/plugin-app-contacts"
+	},
+	"dependencies": {
+		"@mailflare/plugin-sdk": "*"
+	},
+	"license": "AGPL-3.0-only"
+}

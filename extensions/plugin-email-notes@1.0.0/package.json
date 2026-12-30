@@ -1,0 +1,33 @@
+{
+	"name": "@mailflare/plugin-email-notes",
+	"version": "1.0.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./ui": "./src/ui.tsx",
+		"./routes": "./src/routes.ts"
+	},
+	"mailflare": {
+		"id": "email-notes",
+		"name": "Conversation notes",
+		"description": "Notes on a conversation, shared with everyone who can read the mailbox.",
+		"kind": "feature",
+		"requires": {
+			"app-email": "^1.0.0"
+		},
+		"mailflare": ">=0.6.1",
+		"sdk": "^1.0.0",
+		"capabilities": [],
+		"repository": "coworkinc/plugin-email-notes"
+	},
+	"dependencies": {
+		"@mailflare/plugin-sdk": "*"
+	},
+	"peerDependencies": {
+		"next": "*",
+		"react": "*",
+		"react-dom": "*"
+	},
+	"license": "AGPL-3.0-only"
+}

@@ -42,10 +42,20 @@ if (checkouts.size) {
 	console.log(`Using your development folders for: ${[...checkouts].map(([id, { version }]) => `${id} ${version}`).join(", ")}`);
 	for (const line of outdatedCheckouts(checkouts, [entries, parseListFile(DEFAULT_CONFIG_TEXT).entries])) console.warn(line);
 }
-const pins = pluginDownloads(entries, checkouts, undefined, undefined, requiredDownloads(process.env));
+const required = requiredDownloads(process.env);
+const pins = pluginDownloads(entries, checkouts, undefined, undefined, required);
+// Fork: plugins are committed in extensions/, so a build uses only code that went through review here. A Git tag can be
+// moved to other code after a review, so nothing is downloaded unless a person updating the plugins asks for it.
+const allowDownload = process.env.MAILFLARE_ALLOW_PLUGIN_DOWNLOAD === "1";
+const named = new Set([...entries.map((entry) => entry.id), ...required]);
+if (!allowDownload) for (const id of Object.keys(pins)) if (!named.has(id)) delete pins[id];
+const refuseDownload = (url, tag) => {
+	throw new Error(`${url} ${tag} is not committed in extensions/. Run "MAILFLARE_ALLOW_PLUGIN_DOWNLOAD=1 npm run db:bundle", review the new folder and commit it`);
+};
+const fetchOptions = allowDownload ? {} : { clone: refuseDownload };
 let changed;
 try {
-	changed = fetchPinnedPlugins({ root, pins });
+	changed = fetchPinnedPlugins({ root, pins, ...fetchOptions });
 } catch (error) {
 	// The source is down, or the release is not there: the build stops rather than going on without the plugin.
 	const wanted = Object.entries(pins).map(([id, pin]) => `${id} ${pin.version} (${pin.repo})`).join(", ");
@@ -58,7 +68,7 @@ if (entries.length) {
 	const extra = withDependencies(entries, manifests, disabled).filter((entry) => !(entry.id in pins) && !checkouts.has(entry.id));
 	if (extra.length) {
 		Object.assign(pins, Object.fromEntries(extra.map((entry) => [entry.id, { repo: entry.repo, version: entry.version }])));
-		for (const [what, ids] of Object.entries(fetchPinnedPlugins({ root, pins }))) changed[what] = [...new Set([...(changed[what] ?? []), ...ids])];
+		for (const [what, ids] of Object.entries(fetchPinnedPlugins({ root, pins, ...fetchOptions }))) changed[what] = [...new Set([...(changed[what] ?? []), ...ids])];
 	}
 }
 for (const [what, ids] of Object.entries(changed)) if (ids.length) console.log(`Plugins ${what}: ${ids.join(", ")}`);
@@ -70,6 +80,10 @@ const missing = Object.keys(pins).flatMap((id) => {
 	return Object.entries(JSON.parse(readFileSync(manifest, "utf8")).dependencies ?? {}).filter(([name]) => !name.startsWith("@mailflare/") && !existsSync(join(root, "node_modules", name))).map(([name, range]) => `${name}@${range}`);
 });
 if (missing.length) {
+	if (!allowDownload) {
+		console.error(`Plugins need npm packages that are not in package.json and the lock file: ${missing.join(", ")}. Add them there.`);
+		process.exit(1);
+	}
 	console.log(`Installing what the downloaded plugins need: ${missing.join(", ")}`);
 	execFileSync(process.platform === "win32" ? "npm.cmd" : "npm", ["install", "--no-save", "--ignore-scripts", "--no-audit", "--no-fund", ...new Set(missing)], { cwd: root, stdio: "inherit" });
 }

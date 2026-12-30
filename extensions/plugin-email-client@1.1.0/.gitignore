@@ -1,0 +1,3 @@
+node_modules/
+.guard/
+.DS_Store

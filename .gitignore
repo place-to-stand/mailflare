@@ -84,8 +84,10 @@ src/plugins/generated-video.ts
 /src/plugins/generated-apps.ts
 /src/plugins/generated-migrations.json
 /public/app-icons/
-# Plugins, downloaded from their own repositories by scripts/fetch-plugins.mjs
-/extensions/
+# Fork: plugins are committed as extensions/plugin-<id>@<version> so what is reviewed is what is built.
+# Only the links scripts/fetch-plugins.mjs makes are ignored.
+/extensions/*
+!/extensions/*@*/
 
 # Local working notes
 /archived/

@@ -3,7 +3,6 @@ import { restoreAccount } from "@/lib/accounts/deletion";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { requireTeamAdmin } from "../../utils";
 import type { AccountRouteParams } from "../types";
-import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 
 export async function POST(request: Request, { params }: AccountRouteParams) {
 	const access = await requireTeamAdmin(request);

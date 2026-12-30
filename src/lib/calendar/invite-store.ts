@@ -1,3 +1,4 @@
+import { recordOutsideInvitation } from "@/lib/activity/outside";
 import { and, desc, eq, isNotNull, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
 import { calendarEventOverrides, calendarEvents, calendarInviteTombstones, calendarOccurrenceResponses, users } from "@/db/schema";
@@ -220,6 +221,7 @@ export async function registerInboundInvite(env: CloudflareEnv, input: { userId:
 			// The reminder is written once on insert; the event editor stays the only later overwriter.
 			await db.insert(calendarEvents).values({ id, userId: input.userId, mailboxId: input.mailboxId, color: "#2563eb", responseStatus: "needs-action", inviteMessageId: input.messageId, ...values, ...(invite.alarmMinutes != null ? { reminderMinutes: invite.alarmMinutes } : {}) });
 			await mergeRdateOverrides(db, id, invite);
+			await recordOutsideInvitation(env, "received", [sender], { eventId: id, targetUserId: input.userId, mailboxId: input.mailboxId });
 			return;
 		}
 		const moved = existing.startsAt.getTime() !== invite.startsAt.getTime() || existing.endsAt.getTime() !== invite.endsAt.getTime();

@@ -1,17 +1,21 @@
-import { dialectOf, listColumnNames, listTableNames, quoteIdentifier } from "@/db/introspect";
+import { dialectOf, listColumnNames, describeTables, listTableNames, orderByReferences, quoteIdentifier } from "@/db/introspect";
+import { appOwnedTables, ownedTablesOfSwitchedOffApps } from "@/lib/plugins/owned-tables";
+import { buildBackupHeader, collectBackupFileKeys } from "./header";
+import { isLaterTable, listBackupTables } from "./tables";
 import type { DatabaseDialect } from "@/db/dialect";
 import type { BackupTableGroupId, DatabaseBackupDocument, DatabaseBackupTable, DatabaseRecord, RestoreOptions, RestoreResult } from "./types";
 import { mergeLegacyMessageBodies } from "./utils";
-import { BACKUP_TABLE_GROUPS, getSelectedBackupTables } from "./table-groups";
+import { getExcludedBackupTables, listAppSections, OTHER_SECTION } from "./table-groups";
 
-export const BACKUP_TABLES: DatabaseBackupTable[] = ["users", "user_compose_preferences", "domains", "primary_domain", "domain_tracking_hosts", "email_suppressions", "domain_deliverability", "mailboxes", "mailbox_access", "contacts", "contact_details", "dav_collections", "dav_cards", "folders", "conversation_labels", "mailbox_promotion_settings", "mailbox_sender_preferences", "api_keys", "messages", "message_attachments", "shared_attachment_links", "outbound_jobs", "message_tracking", "message_opens", "follow_ups", "conversation_notes", "routing_rules", "webhooks", "webhook_deliveries", "sessions", "audit_logs", "backup_settings", "backups", "app_settings", "deliverability_reports", "dmarc_daily_stats", "tls_daily_stats", "deliverability_alerts", "license_settings", "email_templates", "calendar_events", "dav_calendar_objects", "calendar_event_overrides", "calendar_occurrence_responses", "calendar_invite_tombstones", "booking_events", "booking_confirmation_templates", "auto_reply_deliveries", "spam_token_stats", "spam_reputation", "spam_feedback", "mailbox_aliases", "password_reset_tokens", "mfa_recovery_codes", "login_challenges", "passkey_credentials", "mailbox_agent_settings", "agent_conversations", "agent_chat_messages", "mcp_credentials", "agent_jobs", "agent_draft_metadata", "agent_send_approvals", "mcp_key_mailboxes", "ai_usage", "drive_items", "drive_upload_parts", "drive_shares"];
+export const BACKUP_TABLES: DatabaseBackupTable[] = listBackupTables();
 /**
  * Tables every backup document must contain. Tables added to BACKUP_TABLES
  * after the format shipped are absent from older documents, so they stay
  * optional here and are filled in as empty on restore.
  */
-/** Added by migrations 0068 and later; databases that have not applied them yet back up and restore without them. */
-const LATER_MIGRATION_TABLES: DatabaseBackupTable[] = ["primary_domain", "domain_tracking_hosts", "message_tracking", "message_opens", "follow_ups", "conversation_labels", "conversation_notes", "user_compose_preferences", "booking_confirmation_templates", "mailbox_promotion_settings", "mailbox_sender_preferences", "dav_collections", "dav_cards", "dav_calendar_objects", "email_suppressions", "domain_deliverability", "deliverability_reports", "dmarc_daily_stats", "deliverability_alerts", "tls_daily_stats", "contact_details", "mcp_credentials"];
+/** Tables a database may lack (a migration not applied yet, or an app that is off): back up and restore without them. */
+const owned = appOwnedTables();
+const LATER_MIGRATION_TABLES: DatabaseBackupTable[] = BACKUP_TABLES.filter((table) => isLaterTable(table, owned));
 const REQUIRED_BACKUP_TABLES: DatabaseBackupTable[] = ["users", "domains", "mailboxes", "mailbox_access", "contacts", "folders", "mailbox_promotion_settings", "mailbox_sender_preferences", "api_keys", "messages", "message_attachments", "outbound_jobs", "routing_rules", "webhooks", "webhook_deliveries", "sessions", "audit_logs", "backup_settings", "backups", "app_settings", "license_settings"];
 /**
  * Insert batches: one `db.batch` is one D1 query and one transaction, so rows go in as large batches, bounded by
@@ -62,6 +66,8 @@ export const INTERNAL_TABLES = [
 	"d1_migrations",
 	// An active restore or recovery belongs only to the database being restored.
 	"backup_restore_state",
+	// The ledger of plugin migrations, rebuilt by the migration runner like the ledgers above.
+	"plugin_migrations",
 	// Saved Resend and SES answers; the next view of the Domains page fetches them again.
 	"domain_provider_states",
 	// Scheduled domain removals: restoring one could delete a domain nobody expects to lose.
@@ -99,36 +105,39 @@ export const INTERNAL_TABLES = [
 	"webauthn_challenges",
 	"passkey_enrollment_grants",
 	"auth_step_ups",
+	// OIDC sign-in attempts and hand-off tickets are single-use bearer secrets, omitted like webauthn_challenges.
+	"oidc_attempts",
 	// Single-use undo-token consumption records. Restoring a stale claim would
 	// let an already-used undo token be replayed, and the table is rewritten by
 	// the installation that owns the tokens.
 	"message_action_undo_claims",
 ];
 
-/**
- * Groups a document of this format version was expected to cover. Format 1
- * writers could not have known the drive group, so restoring one only
- * requires the groups that existed when it was written.
- */
-function groupsForDocumentVersion(version: DatabaseBackupDocument["version"]): typeof BACKUP_TABLE_GROUPS {
-	return version === 2 ? BACKUP_TABLE_GROUPS : BACKUP_TABLE_GROUPS.filter((group) => group.id !== "drive");
-}
+/** A name safe to take from the database or a backup file into SQL. */
+const TABLE_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+/** Known names go into SQL as they are; any other one is quoted. */
+const tableSql = (dialect: DatabaseDialect, table: string) => (BACKUP_TABLES.includes(table) ? table : quoteIdentifier(dialect, table));
 
 /**
- * Fails the backup when the database contains a table BACKUP_TABLES does not
- * list. Without this, a migration that adds a table silently produces backups
- * that omit it, and the omission only surfaces during a restore.
+ * What a backup reads: every table in the database. The known ones keep their restore order; any other (an app that is
+ * not in this build, or a table newer than this list) follows them, parents first, so nothing is silently left out.
  */
-export async function assertBackupTablesCoverDatabase(db: D1Database): Promise<Set<string>> {
-	const names = [...(await listTableNames(db))].filter((name) => !INTERNAL_TABLE_PATTERNS.some((pattern) => matchesPattern(name, pattern)) && !INTERNAL_TABLES.includes(name));
-	const covered = new Set<string>(BACKUP_TABLES);
-	const unlisted = names.filter((name) => !covered.has(name));
-	if (unlisted.length) throw new Error(`Backup aborted: ${unlisted.join(", ")} not listed in BACKUP_TABLES. Add new tables to src/lib/backups/export.ts and assign each to a group in table-groups.ts.`);
-	const assigned = BACKUP_TABLE_GROUPS.flatMap((group) => group.tables);
-	const ungrouped = BACKUP_TABLES.filter((table) => assigned.filter((item) => item === table).length !== 1);
-	const unknown = assigned.filter((table) => !covered.has(table));
-	if (ungrouped.length || unknown.length) throw new Error(`Backup aborted: table groups are out of sync (${[...ungrouped, ...unknown].join(", ")}). Update src/lib/backups/table-groups.ts.`);
-	return new Set(names);
+export async function readDatabaseTables(db: D1Database): Promise<{ existing: Set<string>; unknown: string[]; withoutRowid: Set<string> }> {
+	const { names, virtual, withoutRowid } = await describeTables(db);
+	const existing = new Set([...names].filter((name) => !virtual.has(name) && isBackedUpName(name)));
+	const unknown = await orderByReferences(db, [...existing].filter((name) => !BACKUP_TABLES.includes(name)).sort());
+	return { existing, unknown, withoutRowid };
+}
+
+/** False for internal tables and for names that cannot safely go into SQL. */
+const isBackedUpName = (name: string) => TABLE_NAME.test(name) && !INTERNAL_TABLE_PATTERNS.some((pattern) => matchesPattern(name, pattern)) && !INTERNAL_TABLES.includes(name);
+
+/** What the settings screen offers to leave out: the apps with data here, plus "other" when there is any. */
+export async function listBackupSections(db: D1Database): Promise<{ id: string; name: string; required: boolean }[]> {
+	const { existing, unknown } = await readDatabaseTables(db);
+	const apps = listAppSections().filter((section) => section.tables.some((table) => existing.has(table)));
+	return [...apps.map(({ id, name, required }) => ({ id, name, required })), ...(unknown.length ? [{ id: OTHER_SECTION, name: "", required: false }] : [])];
 }
 
 /** Rows per query for ordinary tables. */
@@ -171,11 +180,11 @@ const rowBytesSql = (columns: string[]) => columns.map((column) => `COALESCE(LEN
  * the tables. `own` is what the estimate itself cost. D1/SQLite only.
  */
 export async function estimateBackupQueries(db: D1Database, excludedGroups: BackupTableGroupId[] = [], paging: BackupPaging = {}): Promise<{ queries: number; own: number }> {
-	const existing = await listTableNames(db);
-	const selected = getSelectedBackupTables(excludedGroups);
-	const tables = BACKUP_TABLES.filter((table) => selected.has(table) && existing.has(table));
+	const { existing, unknown } = await readDatabaseTables(db);
+	const excluded = getExcludedBackupTables(excludedGroups);
+	const tables = [...BACKUP_TABLES.filter((table) => !excluded.has(table) && existing.has(table)), ...(excludedGroups.includes(OTHER_SECTION) ? [] : unknown)];
 	const { columns, queries: schemaQueries } = await textColumnsByTable(db, tables);
-	const stats = (await db.prepare(tables.map((table) => `SELECT '${table}' AS t, COUNT(*) AS n, ${columns.get(table)?.length ? `COALESCE(SUM(${rowBytesSql(columns.get(table) as string[])}), 0)` : "0"} AS b FROM ${table}`).join(" UNION ALL ")).all<{ t: string; n: number; b: number }>()).results;
+	const stats = (await db.prepare(tables.map((table) => `SELECT '${table}' AS t, COUNT(*) AS n, ${columns.get(table)?.length ? `COALESCE(SUM(${rowBytesSql(columns.get(table) as string[])}), 0)` : "0"} AS b FROM ${tableSql("sqlite", table)}`).join(" UNION ALL ")).all<{ t: string; n: number; b: number }>()).results;
 	const pageRows = paging.pageSize ?? EXPORT_PAGE_ROWS;
 	const indexRows = paging.indexRows ?? EXPORT_INDEX_ROWS;
 	const pageBytes = paging.pageBytes ?? EXPORT_PAGE_BYTES;
@@ -199,19 +208,24 @@ const UPLOAD_PART_BYTES = 8 * 1024 * 1024;
  * memory. D1/SQLite is read by `rowid` keyset pages; PostgreSQL and MySQL (self-hosted, with ordinary memory) read
  * one table per query and emit it in pieces.
  */
-async function* backupDocumentPieces(db: D1Database, excludedGroups: BackupTableGroupId[], paging: BackupPaging = {}): AsyncGenerator<string> {
+async function* backupDocumentPieces(db: D1Database, excludedGroups: BackupTableGroupId[], paging: BackupPaging = {}, only?: { app: string; tables: string[] }): AsyncGenerator<string> {
 	const dialect = dialectOf(db);
-	const databaseTables = await assertBackupTablesCoverDatabase(db);
-	const selected = getSelectedBackupTables(excludedGroups);
-	const includedTables = BACKUP_TABLES.filter((table) => selected.has(table));
-	if (!includedTables.length) throw new Error("Select at least one backup table group");
-	yield `{"format":"mailflare-database-backup","version":2,"createdAt":${JSON.stringify(new Date().toISOString())},"includedTables":${JSON.stringify(includedTables)},"tables":{`;
+	const { existing: databaseTables, unknown, withoutRowid } = await readDatabaseTables(db);
+	// An app that is off may have had its data removed and then has no tables; they are written as empty.
+	const appTables = await ownedTablesOfSwitchedOffApps(db);
+	const excluded = only ? new Set<string>() : getExcludedBackupTables(excludedGroups);
+	const others = only || excludedGroups.includes(OTHER_SECTION) ? [] : unknown;
+	const excludedTables = only ? [] : [...excluded, ...(excludedGroups.includes(OTHER_SECTION) ? unknown : [])];
+	const includedTables = [...BACKUP_TABLES.filter((table) => (only ? only.tables.includes(table) : !excluded.has(table))), ...others];
+	if (!includedTables.length) throw new Error("Nothing to back up");
+	const apps = listAppSections().filter((section) => section.tables.some((table) => includedTables.includes(table))).map(({ id, name, tables }) => ({ id, name, tables }));
+	yield `{"format":"mailflare-database-backup","version":2,"createdAt":${JSON.stringify(new Date().toISOString())},"header":${JSON.stringify(await buildBackupHeader(db))},${only ? `"scope":${JSON.stringify({ app: only.app })},` : ""}"includedTables":${JSON.stringify(includedTables)},"excludedTables":${JSON.stringify(excludedTables)},"apps":${JSON.stringify(apps)},"tables":{`;
 	const textColumns = dialect === "sqlite" ? (await textColumnsByTable(db, includedTables)).columns : new Map<string, string[]>();
 	let firstTable = true;
 	for (const table of includedTables) {
 		yield `${firstTable ? "" : ","}${JSON.stringify(table)}:[`;
 		firstTable = false;
-		if ((table === "shared_attachment_links" || table === "booking_events" || table === "passkey_credentials" || table.startsWith("drive_") || LATER_MIGRATION_TABLES.includes(table)) && !databaseTables.has(table)) {
+		if ((table === "shared_attachment_links" || table === "booking_events" || table === "passkey_credentials" || table.startsWith("drive_") || LATER_MIGRATION_TABLES.includes(table) || appTables.has(table)) && !databaseTables.has(table)) {
 			yield "]";
 			continue;
 		}
@@ -229,14 +243,15 @@ async function* backupDocumentPieces(db: D1Database, excludedGroups: BackupTable
 			if (text) first = false;
 			return piece;
 		};
-		const sizeColumns = textColumns.get(table);
+		const sizeColumns = withoutRowid.has(table) ? undefined : textColumns.get(table);
+		const quoted = tableSql(dialect, table);
 		if (sizeColumns?.length) {
 			const bytesSql = rowBytesSql(sizeColumns);
 			const pageBytes = paging.pageBytes ?? EXPORT_PAGE_BYTES;
 			const indexRows = paging.indexRows ?? EXPORT_INDEX_ROWS;
 			let after = Number.MIN_SAFE_INTEGER;
 			for (;;) {
-				const index = (await db.prepare(`SELECT rowid AS r, ${bytesSql} AS bytes FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT ?`).bind(after, indexRows).all<{ r: number; bytes: number }>()).results;
+				const index = (await db.prepare(`SELECT rowid AS r, ${bytesSql} AS bytes FROM ${quoted} WHERE rowid > ? ORDER BY rowid LIMIT ?`).bind(after, indexRows).all<{ r: number; bytes: number }>()).results;
 				if (!index.length) break;
 				// Cut the index page into rowid ranges of about pageBytes; a single larger message is its own range.
 				let rangeStart = after;
@@ -245,7 +260,7 @@ async function* backupDocumentPieces(db: D1Database, excludedGroups: BackupTable
 					rangeBytes += Number(index[position].bytes);
 					if (rangeBytes < pageBytes && position < index.length - 1) continue;
 					const rangeEnd = Number(index[position].r);
-					const rows = (await db.prepare(`SELECT rowid AS __rowid, * FROM ${table} WHERE rowid > ? AND rowid <= ? ORDER BY rowid`).bind(rangeStart, rangeEnd).all<DatabaseRecord & { __rowid: number }>()).results;
+					const rows = (await db.prepare(`SELECT rowid AS __rowid, * FROM ${quoted} WHERE rowid > ? AND rowid <= ? ORDER BY rowid`).bind(rangeStart, rangeEnd).all<DatabaseRecord & { __rowid: number }>()).results;
 					const piece = emit(rows.map(({ __rowid, ...row }) => row));
 					if (piece) yield piece;
 					rangeStart = rangeEnd;
@@ -254,10 +269,10 @@ async function* backupDocumentPieces(db: D1Database, excludedGroups: BackupTable
 				after = Number(index[index.length - 1].r);
 				if (index.length < indexRows) break;
 			}
-		} else if (dialect === "sqlite") {
+		} else if (dialect === "sqlite" && !withoutRowid.has(table)) {
 			let after = Number.MIN_SAFE_INTEGER;
 			for (;;) {
-				const result = await db.prepare(`SELECT rowid AS __rowid, * FROM ${table} WHERE rowid > ? ORDER BY rowid LIMIT ?`).bind(after, limit).all<DatabaseRecord & { __rowid: number }>();
+				const result = await db.prepare(`SELECT rowid AS __rowid, * FROM ${quoted} WHERE rowid > ? ORDER BY rowid LIMIT ?`).bind(after, limit).all<DatabaseRecord & { __rowid: number }>();
 				if (!result.results.length) break;
 				after = Number(result.results[result.results.length - 1].__rowid);
 				const piece = emit(result.results.map(({ __rowid, ...row }) => row));
@@ -265,7 +280,7 @@ async function* backupDocumentPieces(db: D1Database, excludedGroups: BackupTable
 				if (result.results.length < limit) break;
 			}
 		} else {
-			const rows = (await db.prepare(`SELECT * FROM ${table}`).all<DatabaseRecord>()).results;
+			const rows = (await db.prepare(`SELECT * FROM ${quoted}`).all<DatabaseRecord>()).results;
 			for (let index = 0; index < rows.length; index += limit) {
 				const piece = emit(rows.slice(index, index + limit));
 				if (piece) yield piece;
@@ -273,7 +288,14 @@ async function* backupDocumentPieces(db: D1Database, excludedGroups: BackupTable
 		}
 		yield "]";
 	}
-	yield "}}";
+	yield `},"files":${JSON.stringify(await collectBackupFileKeys(db, databaseTables))}}`;
+}
+
+/** One app's tables as a backup document of its own (`scope.app`); restoring it touches only that app. */
+export async function exportAppRecords(db: D1Database, app: string, tables: string[]): Promise<Uint8Array> {
+	let text = "";
+	for await (const piece of backupDocumentPieces(db, [], {}, { app, tables })) text += piece;
+	return new TextEncoder().encode(text);
 }
 
 export async function exportDatabaseRecords(db: D1Database, excludedGroups: BackupTableGroupId[] = []): Promise<Uint8Array> {
@@ -365,27 +387,43 @@ export async function restoreSafetyBackupRecords(db: D1Database, bucket: R2Bucke
 
 async function applyDatabaseBackup(db: D1Database, content: ArrayBuffer, options: RestoreOptions, recoveringKey?: string): Promise<RestoreResult> {
 	const document = parseDatabaseBackup(content);
-	// Format 1 predates the drive group, so its writers could not have named its
-	// tables in includedTables; only format 2 documents must cover every group.
-	if (document.includedTables && !groupsForDocumentVersion(document.version).every((group) => group.tables.some((table) => document.includedTables?.includes(table)))) throw new Error("This backup contains selected table groups only. Restore requires a backup that includes every table group.");
+	if (document.scope?.app && !options.onlyTables) throw new Error(`This backup holds only the data of one app (${document.scope.app}). Restore it as that app's section.`);
+	if (!document.scope?.app && document.includedTables && !["users", "domains", "mailboxes"].every((table) => document.includedTables?.includes(table))) throw new Error("This backup does not hold accounts and mailboxes, so it cannot be restored.");
 	mergeLegacyMessageBodies(document);
 	fillMissingBackupTables(document);
 	validateDatabaseBackup(document);
 	const dialect = dialectOf(db);
 	const existing = await listTableNames(db);
+	// Tables of an app that is switched off and has none (its data was removed) are skipped, with whatever the backup holds for them.
+	const appTables = await ownedTablesOfSwitchedOffApps(db);
+	const chosenSkips = new Set(options.skipTables ?? []);
+	const onlyTables = options.onlyTables ? new Set(options.onlyTables) : null;
+	// Only what the backup holds is replaced: a table it does not list keeps this installation's rows.
+	const listed = document.includedTables ? new Set(document.includedTables) : null;
+	const leftOut = new Set(listed ? BACKUP_TABLES.filter((table) => !listed.has(table)) : []);
+	const absentApp = new Set(BACKUP_TABLES.filter((table) => leftOut.has(table) || (appTables.has(table) && !existing.has(table)) || chosenSkips.has(table) || (onlyTables && !onlyTables.has(table))));
+	const skippedTables = BACKUP_TABLES.filter((table) => absentApp.has(table) && document.tables[table]?.length);
+	if (skippedTables.length) console.warn("Restore skipped tables of apps that have no data tables", skippedTables);
 	const sharedLinksTable = existing.has("shared_attachment_links");
-	if (!sharedLinksTable && document.tables.shared_attachment_links?.length) throw new Error("Apply pending database migrations before restoring shared attachment links.");
+	if (!sharedLinksTable && !absentApp.has("shared_attachment_links") && document.tables.shared_attachment_links?.length) throw new Error("Apply pending database migrations before restoring shared attachment links.");
 	const bookingTable = existing.has("booking_events");
-	if (!bookingTable && document.tables.booking_events?.length) throw new Error("Apply pending database migrations before restoring booking events.");
+	if (!bookingTable && !absentApp.has("booking_events") && document.tables.booking_events?.length) throw new Error("Apply pending database migrations before restoring booking events.");
 	const passkeyTable = existing.has("passkey_credentials");
 	if (!passkeyTable && document.tables.passkey_credentials?.length) throw new Error("Apply pending database migrations before restoring passkeys.");
 	// Drive migrations ship later than the backup format, so an installation can have a database without them yet.
 	const driveTableNames = ["drive_items", "drive_upload_parts", "drive_shares"].filter((table) => existing.has(table));
-	if (["drive_items", "drive_upload_parts", "drive_shares"].some((table) => document.tables[table]?.length) && driveTableNames.length !== 3) throw new Error("Apply pending database migrations before restoring the Drive tables.");
+	if (["drive_items", "drive_upload_parts", "drive_shares"].some((table) => document.tables[table]?.length && !absentApp.has(table as DatabaseBackupTable)) && driveTableNames.length !== 3) throw new Error("Apply pending database migrations before restoring the Drive tables.");
 	const laterTableNames = LATER_MIGRATION_TABLES.filter((table) => existing.has(table));
-	const unmigrated = LATER_MIGRATION_TABLES.filter((table) => document.tables[table]?.length && !laterTableNames.includes(table));
+	const unmigrated = LATER_MIGRATION_TABLES.filter((table) => document.tables[table]?.length && !laterTableNames.includes(table) && !absentApp.has(table));
 	if (unmigrated.length) throw new Error(`Apply pending database migrations before restoring ${unmigrated.join(", ")}.`);
-	const restoreTables = BACKUP_TABLES.filter((table) => (table !== "shared_attachment_links" || sharedLinksTable) && (table !== "booking_events" || bookingTable) && (table !== "passkey_credentials" || passkeyTable) && (!table.startsWith("drive_") || driveTableNames.includes(table)) && (!LATER_MIGRATION_TABLES.includes(table) || laterTableNames.includes(table)));
+	const restoreTables = BACKUP_TABLES.filter((table) => !absentApp.has(table)).filter((table) => (table !== "shared_attachment_links" || sharedLinksTable) && (table !== "booking_events" || bookingTable) && (table !== "passkey_credentials" || passkeyTable) && (!table.startsWith("drive_") || driveTableNames.includes(table)) && (!LATER_MIGRATION_TABLES.includes(table) || laterTableNames.includes(table)));
+	// Tables this code does not know are restored when they exist here; a missing one was reported by the preview.
+	const otherTables = onlyTables ? [] : await orderByReferences(db, Object.keys(document.tables).filter((table) => !BACKUP_TABLES.includes(table) && existing.has(table) && isBackedUpName(table) && !chosenSkips.has(table)));
+	for (const table of otherTables) {
+		const columns = await listColumnNames(db, table);
+		if (!options.dropUnknownColumns && document.tables[table]?.some((row) => Object.keys(row).some((column) => !columns.has(column)))) throw new Error(`Update the app that owns ${table} before restoring: the backup has newer fields.`);
+	}
+	restoreTables.push(...otherTables);
 	const userColumns = await listColumnNames(db, "users");
 	const bookingColumns = bookingTable ? await listColumnNames(db, "booking_events") : null;
 	// The passkey table can predate later credential columns (aaguid); filter
@@ -398,10 +436,13 @@ async function applyDatabaseBackup(db: D1Database, content: ArrayBuffer, options
 	// These tables gained columns after they shipped; a backup from a newer database drops the ones this database
 	// lacks here instead of failing after the teardown.
 	const grownColumns = new Map<string, Set<string>>();
-	for (const table of ["domain_deliverability", "deliverability_reports", "app_settings", "mailboxes", "api_keys", "calendar_events", "contacts", "dav_collections"]) {
+	for (const table of ["domain_deliverability", "deliverability_reports", "app_settings", "domains", "mailboxes", "api_keys", "calendar_events", "contacts", "dav_collections"]) {
 		if (existing.has(table)) grownColumns.set(table, await listColumnNames(db, table));
 	}
-	const columnsFor = (table: DatabaseBackupTable) => table === "users"
+	// With the admin's go-ahead (a backup from a newer version), every table drops the columns this database lacks.
+	const everyColumns = new Map<string, Set<string>>();
+	if (options.dropUnknownColumns) for (const table of restoreTables) if (existing.has(table)) everyColumns.set(table, await listColumnNames(db, table));
+	const columnsFor = (table: DatabaseBackupTable) => everyColumns.get(table) ?? (table === "users"
 		? userColumns
 		: table === "booking_events"
 			? bookingColumns
@@ -411,7 +452,17 @@ async function applyDatabaseBackup(db: D1Database, content: ArrayBuffer, options
 					? messageColumns
 					: table === "mailbox_promotion_settings"
 						? promotionSettingColumns
-						: grownColumns.get(table) ?? null;
+						: grownColumns.get(table) ?? null);
+	// The installation keeps its own plugin on/off states unless the admin picked the backup's, item by item.
+	if (options.keepStates && restoreTables.includes("plugin_states") && existing.has("plugin_states")) {
+		const current = (await db.prepare("SELECT * FROM plugin_states").all<DatabaseRecord>()).results.map(toPortableRecord);
+		const fromBackup = document.tables.plugin_states ?? [];
+		const taken = new Set(options.keepStates.useBackup);
+		const kept = current.filter((row) => !taken.has(String(row.plugin_id)));
+		const keptIds = new Set(kept.map((row) => String(row.plugin_id)));
+		const currentIds = new Set(current.map((row) => String(row.plugin_id)));
+		document.tables.plugin_states = [...kept, ...fromBackup.filter((row) => taken.has(String(row.plugin_id)) || (!keptIds.has(String(row.plugin_id)) && !currentIds.has(String(row.plugin_id))))];
+	}
 	// Every row of every table is checked now, while nothing has been deleted; building the statement is what rejects a bad row.
 	for (const table of restoreTables) {
 		const columns = columnsFor(table);
@@ -422,7 +473,7 @@ async function applyDatabaseBackup(db: D1Database, content: ArrayBuffer, options
 		const inserts = restoreTables.reduce((total, table) => total + insertBatches(document.tables[table] ?? []).length, 0);
 		const teardown = restoreTables.length + 4;
 		// Table and column lookups above, the estimate itself and a margin for the audit entry that follows.
-		const total = 22 + safety.own + safety.queries + teardown + inserts;
+		const total = 22 + 2 * otherTables.length + safety.own + safety.queries + teardown + inserts;
 		if (total > options.maxQueries) throw new Error(`Restore refused: it needs about ${total} database queries (safety backup ${safety.queries}, teardown ${teardown}, inserts ${inserts}) and at most ${options.maxQueries} are allowed per request. Nothing was changed.`);
 	}
 	const safetyBackupKey = recoveringKey ?? `${PRE_RESTORE_BACKUP_PREFIX}/${(options.now ?? new Date()).toISOString().replace(/[:.]/g, "-")}-${crypto.randomUUID()}.json`;
@@ -439,11 +490,13 @@ async function applyDatabaseBackup(db: D1Database, content: ArrayBuffer, options
 		// cascade to remove the last credential only for an account that is being
 		// purged. Deleting users first also empties the table the restore inserts
 		// into last, so the rest of the teardown has no live accounts to protect.
-		await db.prepare("UPDATE users SET deleted_at = ?").bind(Math.floor(Date.now() / 1000)).run();
-		await db.prepare("DELETE FROM users").run();
+		if (restoreTables.includes("users")) {
+			await db.prepare("UPDATE users SET deleted_at = ?").bind(Math.floor(Date.now() / 1000)).run();
+			await db.prepare("DELETE FROM users").run();
+		}
 		for (const table of [...restoreTables].reverse()) {
 			if (table === "users") continue;
-			await db.prepare(`DELETE FROM ${table}`).run();
+			await db.prepare(`DELETE FROM ${tableSql(dialect, table)}`).run();
 		}
 		// Derived DAV state of the old data: the triggers rebuild the log as rows are restored, and a new epoch makes every
 		// client resync. Explicit because MySQL does not fire triggers for FK cascades, so the teardown above leaves stale rows there.
@@ -464,7 +517,7 @@ async function applyDatabaseBackup(db: D1Database, content: ArrayBuffer, options
 	return { safetyBackupKey };
 }
 
-function parseDatabaseBackup(content: ArrayBuffer): DatabaseBackupDocument {
+export function parseDatabaseBackup(content: ArrayBuffer): DatabaseBackupDocument {
 	let value: unknown;
 	try { value = JSON.parse(new TextDecoder().decode(content)); } catch { throw new Error("The selected file is not a valid Mailflare backup"); }
 	if (!isDatabaseBackupDocument(value)) throw new Error("The selected file is not a valid Mailflare backup");
@@ -477,9 +530,10 @@ function isDatabaseBackupDocument(value: unknown): value is DatabaseBackupDocume
 	if (document.format !== "mailflare-database-backup" || typeof document.version !== "number" || ![1, 2].includes(document.version) || !document.tables) return false;
 	if (document.includedTables) {
 		if (!Array.isArray(document.includedTables) || !document.includedTables.length || new Set(document.includedTables).size !== document.includedTables.length) return false;
-		if (!document.includedTables.every((table) => BACKUP_TABLES.includes(table) && Array.isArray(document.tables?.[table]))) return false;
+		if (!document.includedTables.every((table) => typeof table === "string" && TABLE_NAME.test(table) && Array.isArray(document.tables?.[table]))) return false;
 	} else if (!REQUIRED_BACKUP_TABLES.every((table) => Array.isArray(document.tables?.[table]))) return false;
-	return BACKUP_TABLES.every((table) => {
+	if (document.excludedTables !== undefined && !Array.isArray(document.excludedTables)) return false;
+	return Object.keys(document.tables).every((table) => {
 		const rows = document.tables?.[table];
 		return rows === undefined || Array.isArray(rows);
 	});
@@ -493,7 +547,7 @@ function createInsertStatement(db: D1Database, dialect: DatabaseDialect, table: 
 	if (columns.some((column) => row[column] !== null && typeof row[column] === "object")) throw new Error(`Backup contains an invalid ${table} record`);
 	const placeholders = columns.map(() => "?").join(", ");
 	const identifiers = columns.map((column) => quoteIdentifier(dialect, column)).join(", ");
-	return db.prepare(`INSERT INTO ${table} (${identifiers}) VALUES (${placeholders})`).bind(...columns.map((column) => row[column]));
+	return db.prepare(`INSERT INTO ${tableSql(dialect, table)} (${identifiers}) VALUES (${placeholders})`).bind(...columns.map((column) => row[column]));
 }
 
 /** Backups written before a table joined BACKUP_TABLES simply omit it. */
@@ -529,7 +583,7 @@ function fillMissingBackupTables(document: DatabaseBackupDocument): void {
 }
 
 function validateDatabaseBackup(document: DatabaseBackupDocument): void {
-	for (const table of BACKUP_TABLES) {
+	for (const table of Object.keys(document.tables)) {
 		for (const row of document.tables[table] ?? []) {
 			if (!row || typeof row !== "object" || Array.isArray(row)) {
 				throw new Error(`Backup contains an invalid ${table} record`);

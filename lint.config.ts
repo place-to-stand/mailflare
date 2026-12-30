@@ -8,7 +8,10 @@ const designSystemMigrated = [
   "src/components/message-actions/message-actions.tsx",
   "src/components/message-actions/message-reply-bar.tsx",
   "src/components/messages/bulk-message-toolbar.tsx",
-  "src/design-system/patterns/**"
+  "src/design-system/patterns/**",
+  "src/app/**/plugins/page.tsx",
+  "src/plugins/**",
+  "extensions/**"
 ];
 
 function designSystemRules(level: "off" | "warn" | "error") {
@@ -182,6 +185,9 @@ const lintConfig = {
     ...designSystemRules("warn")
   },
   "ignorePatterns": [
+    "src/plugins/sdk/host/**",
+    // Vendored plugins are third-party code: upstream lints them in their own repositories.
+    "extensions/**",
     ".next/**",
     ".next-node/**",
     ".vinext/**",
@@ -198,6 +204,22 @@ const lintConfig = {
   "overrides": [
     {
       "files": designSystemMigrated,
+      "rules": designSystemRules("error")
+    },
+    {
+      // Screens moved out of src/app into the app packages keep the level they had there (warnings, as before the move).
+      "files": ["extensions/plugin-app-*/src/pages/**", "extensions/plugin-app-*/src/components/**", "extensions/plugin-app-*/src/routes/**", "extensions/plugin-app-*/src/system/**"],
+      "rules": designSystemRules("warn")
+    },
+    {
+      // Files that were migrated before they moved into an app package stay strict.
+      "files": [
+        "extensions/plugin-app-email/src/system/components/messages/failed-delivery.tsx",
+        "extensions/plugin-app-*/src/system/components/messages/message-source-dialog.tsx",
+        "extensions/plugin-app-*/src/system/components/message-actions/message-actions.tsx",
+        "extensions/plugin-app-*/src/system/components/message-actions/message-reply-bar.tsx",
+        "extensions/plugin-app-*/src/system/components/messages/bulk-message-toolbar.tsx"
+      ],
       "rules": designSystemRules("error")
     },
     {

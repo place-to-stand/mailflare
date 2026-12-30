@@ -4,8 +4,13 @@ export type { DomainPlatform };
 
 export type ProviderCopy = { titleKey: import("@/lib/i18n/types").TranslationKey; descriptionKey: import("@/lib/i18n/types").TranslationKey };
 
-export type SendingProvider = "none" | "cloudflare" | "resend" | "ses";
-export type ReceivingProvider = "none" | "cloudflare" | "resend" | "ses";
+/** `none`, a provider that ships with Mailflare (cloudflare, resend, ses, smtp), or the id of a connector plugin. */
+export type SendingProvider = string;
+/** `none`, a provider that ships with Mailflare (cloudflare, resend, ses, imap), or the id of a connector plugin. */
+export type ReceivingProvider = string;
+
+/** A mail provider the build offers, from `GET /api/mail-providers`. */
+export type MailProviderInfo = { id: string; name: string; description: string | null; sends: boolean; receives: boolean; builtin: boolean };
 
 export type Domain = {
 	id: string;
@@ -18,8 +23,12 @@ export type Domain = {
 	receivingProvider: ReceivingProvider;
 	zoneId: string;
 	isPrimary?: boolean;
+	/** Added by a user's "Send as" address: the domain only sends, nothing receives for it here. */
+	sendAs?: boolean;
 	/** Added with DNS skipped: the Cloudflare zone is attached on first setup. */
 	dnsSkipped?: boolean;
+	/** The admin chose "Ignore check": the inbox reminder stays quiet for this domain. */
+	dnsCheckIgnored?: boolean;
 	/** Set while the domain waits to be removed. */
 	pendingDeletion?: import("@/lib/domains/deletion-types").PendingDomainDeletion | null;
 };
@@ -79,6 +88,8 @@ export type DomainDnsView = {
 export type DomainDnsCache = Record<string, { domain: Domain; dns: DomainDnsView }>;
 
 export type DomainDnsDetailsProps = {
+	/** The Email app is off: show only the domain and its status, no mail settings or records. */
+	mailOff?: boolean;
 	platform: DomainPlatform;
 	domain: Domain;
 	dns: DomainDnsView;
@@ -93,7 +104,7 @@ export type DomainDnsDetailsProps = {
 	recheckVersion: number;
 	/** Reload the DNS view after a setup that changed the zone. */
 	onDnsChanged?: () => void | Promise<void>;
-	onSetup?: (record: DnsAuthRecord) => void;
+	onSetup?: (record: DnsAuthRecord) => void | Promise<boolean>;
 	setupRecord?: DnsAuthRecord | null;
 	setupMessage?: string | null;
 };
@@ -102,33 +113,19 @@ export type DomainItemCardProps = {
 	platform: DomainPlatform;
 	item: Domain;
 	dns?: DnsStatusSummary;
-	dnsDetails?: DomainDnsView;
-	onSendingProviderChange?: (provider: SendingProvider) => void;
-	sendingProviderBusy?: boolean;
-	sendingProviderMessage?: string | null;
-	onReceivingProviderChange?: (provider: ReceivingProvider) => void;
-	receivingProviderBusy?: boolean;
-	receivingProviderMessage?: string | null;
-	onDnsChanged?: () => void | Promise<void>;
-	dnsLoading?: boolean;
-	dnsError?: string | null;
-	expanded?: boolean;
 	removing: boolean;
 	onRemove: (domain: Domain) => void;
 	onKeep: (domain: Domain) => void;
-	onToggleDns: (id: string) => void;
-	onRecheckDns: (id: string) => void;
-	/** Same recheck, awaited by the button inside the details. */
-	onRecheckAll: (id: string) => Promise<void>;
-	recheckVersion: number;
-	rechecking?: boolean;
-	/** Only the primary admin may choose the primary domain. */
 	canSetPrimary?: boolean;
 	onSetPrimary: (domain: Domain) => void;
 	settingPrimary?: boolean;
-	onSetup?: (record: DnsAuthRecord) => void;
-	setupRecord?: DnsAuthRecord | null;
-	setupMessage?: string | null;
+};
+
+export type DomainListResponse = {
+	domains: Domain[];
+	dns: Record<string, DnsStatusSummary>;
+	canSetPrimary?: boolean;
+	platform?: DomainPlatform;
 };
 
 export type LoginEmailOffer = { current: string; next: string; renamesMailbox: boolean };
@@ -155,7 +152,6 @@ export type ProviderCleanup = { title: string; busy: boolean; disabled: boolean;
 
 export type ProviderSectionProps<T extends string> = {
 	title: string;
-	hint: string;
 	/** true = set up, false = needs setup, null = unknown or no service selected. */
 	ok: boolean | null;
 	value: T | "none";
@@ -169,6 +165,8 @@ export type ProviderSectionProps<T extends string> = {
 	storageKey: string;
 	/** Setup of the selected service. */
 	children?: import("react").ReactNode;
+	/** A single status shown in the header; the section then has no body. */
+	inline?: import("react").ReactNode;
 };
 
 export type CredentialRowProps = {
@@ -176,16 +174,21 @@ export type CredentialRowProps = {
 	label: string;
 	/** The environment variable that overrides this field. */
 	envName?: string;
-	/** Line under the label; defaults to the variable name. */
+	/** Line under the label. */
 	hint?: string;
+	hintTone?: "warning";
+	/** With no saved value, show "(empty)" and an edit button instead of the input. */
+	showEmpty?: boolean;
+	/** Shown left of the input while editing. */
+	inputLabel?: string;
+	badge?: import("react").ReactNode;
+	surface?: string;
 	/** Shown right after the label. */
 	info?: import("react").ReactNode;
 	/** Shown under the value. */
 	note?: import("react").ReactNode;
 	/** What Escape puts back. */
 	resetValue?: string;
-	badge?: import("react").ReactNode;
-	surface?: string;
 	value: string;
 	/** How an existing value reads while not being edited; empty when there is none. */
 	savedText: string;
@@ -220,6 +223,21 @@ export type DnsTableRecord = {
 	value: string;
 	priority?: number | null;
 	status?: string;
+	/** Creates the record, offered while it is missing. */
+	setup?: { label: string; title: string; busy: boolean; run: () => void };
+};
+
+export type DnsRecordsPublisher = (source: string, records: DnsTableRecord[]) => void;
+
+export type DnsMode = "automatic" | "custom";
+
+export type DnsRecordsSectionProps = {
+	records: DnsTableRecord[];
+	hostname: string;
+	storageKey: string;
+	/** Given when Mailflare can write this domain's records itself, which offers the Automatic mode. */
+	automatic?: { missing: number; busy: boolean; run: () => void };
+	recheck: { busy: boolean; run: () => void };
 };
 
 export type RemoveDomainDialogProps = {

@@ -12,6 +12,7 @@ import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
 import { consumeStepUpGrant } from "@/lib/auth/webauthn/grants";
 import { authError } from "@/lib/http/auth-error";
+import { recordActivity } from "@/lib/activity/record";
 
 const createSchema = z.object({ name: z.string().trim().min(1).max(100), mailboxIds: z.array(z.string()).max(30), stepUpToken: z.string().min(8).max(200).optional(), scopes: z.array(z.enum(["mcp:read", "mcp:draft", "mcp:organize", "mcp:request-send", "mcp:calendar-read", "mcp:calendar-write"])).min(1) });
 const updateSchema = z.object({
@@ -53,6 +54,7 @@ export async function POST(request: Request) {
 	const id = newId("key");
 	await db.insert(apiKeys).values({ id, kind: "mcp", userId: user.id, name: parsed.data.name, prefix, keyHash: hash, keySha256: sha256, scopes: scopesToJson([...new Set(parsed.data.scopes)]) });
 	if (mailboxIds.length) await db.insert(mcpKeyMailboxes).values(mailboxIds.map((mailboxId) => ({ keyId: id, mailboxId })));
+	await recordActivity(env, { type: "api_key.created", actorUserId: user.id, metadata: { name: parsed.data.name, kind: "MCP" }, request });
 	return Response.json({ id, name: parsed.data.name, prefix, key: fullKey, mailboxIds, scopes: parsed.data.scopes });
 }
 
@@ -88,9 +90,10 @@ export async function DELETE(request: Request) {
 	if (!hasValidSessionMutationOrigin(request)) return Response.json({ error: "Invalid origin" }, { status: 403 });
 	const id = new URL(request.url).searchParams.get("id");
 	if (!id) return Response.json({ error: "Key required" }, { status: 400 });
-	const [owned] = await getDb(env).select({ id: apiKeys.id }).from(apiKeys).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, user.id), eq(apiKeys.kind, "mcp"))).limit(1);
+	const [owned] = await getDb(env).select({ id: apiKeys.id, name: apiKeys.name }).from(apiKeys).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, user.id), eq(apiKeys.kind, "mcp"))).limit(1);
 	if (!owned) return Response.json({ error: "Key not found" }, { status: 404 });
 	await getDb(env).update(agentSendApprovals).set({ status: "cancelled" }).where(and(eq(agentSendApprovals.requestKeyId, id), eq(agentSendApprovals.status, "pending")));
 	await getDb(env).delete(apiKeys).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, user.id), eq(apiKeys.kind, "mcp")));
+	await recordActivity(env, { type: "api_key.deleted", actorUserId: user.id, metadata: { name: owned.name, kind: "MCP" }, request });
 	return Response.json({ ok: true });
 }

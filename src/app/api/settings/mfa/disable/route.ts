@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordActivity } from "@/lib/activity/record";
 import { getEnv } from "@/lib/cloudflare";
 import { requireSessionUser } from "@/lib/api/auth";
 import { readJsonBody } from "@/lib/http/request";
@@ -25,5 +26,6 @@ export async function POST(request: Request) {
 	await disableMfa(env, auth.user.id);
 	await bumpSecurityVersion(getDb(env), auth.user.id);
 	await revokeAllUserKeys(env, auth.user.id);
+	if (auth.user.totpEnabled) await recordActivity(env, { type: "security.two_factor_off", actorUserId: auth.user.id, metadata: { kind: "authenticator" }, request });
 	return NextResponse.json({ ok: true });
 }

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordActivity } from "@/lib/activity/record";
 import { getEnv } from "@/lib/cloudflare";
 import { requireSessionUser } from "@/lib/api/auth";
 import { readJsonBody } from "@/lib/http/request";
@@ -23,5 +24,6 @@ export async function POST(request: Request) {
 	}
 	const recoveryCodes = await issueRecoveryCodes(env, auth.user.id);
 	await bumpSecurityVersion(getDb(env), auth.user.id);
+	await recordActivity(env, { type: "security.recovery_codes", actorUserId: auth.user.id, request });
 	return NextResponse.json({ recoveryCodes }, { headers: { "Cache-Control": "no-store" } });
 }

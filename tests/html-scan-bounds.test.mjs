@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { extractUnsubscribeLinkFromBody } from "../src/lib/email/unsubscribe.ts";
-import { analyzeUrls } from "../src/lib/spam/analyzers/urls.ts";
+import { analyzeUrls } from "../extensions/plugin-email-spamlite/src/analyzers/urls.ts";
 
 const prepared = { urlDomains: [] };
 const time = (fn) => {

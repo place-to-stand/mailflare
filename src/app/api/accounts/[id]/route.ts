@@ -15,6 +15,7 @@ import { bumpSecurityVersion, consumeStepUpGrant } from "@/lib/auth/webauthn/gra
 import { createAuditLog } from "@/lib/mailboxes/audit";
 import { authError } from "@/lib/http/auth-error";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function GET(request: Request, { params }: AccountRouteParams) {
 	const access = await requireTeamAdmin(request);
@@ -71,7 +72,7 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 	if (!canManageUserAccount(actor, account)) {
 		return NextResponse.json({ error: "Only the primary admin can manage admin accounts" }, { status: 403 });
 	}
-	const parsed = updateManagedAccountSchema.safeParse(await request.json());
+	const parsed = updateManagedAccountSchema.safeParse(await request.json().catch(() => null));
 	if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
 	if (!actorIsPrimary && parsed.data.role !== account.role) {
 		return NextResponse.json({ error: "Only the primary admin can change roles" }, { status: 403 });
@@ -155,5 +156,9 @@ export async function PATCH(request: Request, { params }: AccountRouteParams) {
 	}).where(eq(users.id, id));
 	// Proofs issued before the address moved no longer apply to this account.
 	if (forwardingChanged) await bumpSecurityVersion(db, id);
+	const changes = { actorUserId: actor.id, targetUserId: id, request };
+	if (role !== account.role) await recordActivity(access.env, { ...changes, type: "account.role_changed", metadata: { email: account.email, role } });
+	if (forwardingChanged) await recordActivity(access.env, { ...changes, type: "account.forwarding_changed", metadata: { email: account.email } });
+	if (disabled !== undefined && disabled !== account.disabled) await recordActivity(access.env, { ...changes, type: disabled ? "account.suspended" : "account.enabled" });
 	return NextResponse.json({ ok: true });
 }

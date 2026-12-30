@@ -1,3 +1,4 @@
+import { recordAccessDenied, recordActivity } from "@/lib/activity/record";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db";
@@ -25,8 +26,11 @@ async function authorize(request: Request) {
 	const env = getEnv();
 	const session = await requireSessionUser(env, request);
 	if (session.error) return { env, error: session.error };
-	if (!isPrimaryAdmin(session.user)) return { env, error: Response.json({ error: "Forbidden" }, { status: 403 }) };
-	return { env, error: null };
+	if (!isPrimaryAdmin(session.user)) {
+		await recordAccessDenied(env, session.user.id, "assistant", request);
+		return { env, error: Response.json({ error: "Forbidden" }, { status: 403 }) };
+	}
+	return { env, error: null, userId: session.user.id };
 }
 
 export async function GET(request: Request) {
@@ -48,6 +52,7 @@ export async function PUT(request: Request) {
 			await db.update(agentJobs).set({ status: "skipped", reason: "Assistant disabled" }).where(eq(agentJobs.status, "pending"));
 			await db.update(agentSendApprovals).set({ status: "cancelled" }).where(eq(agentSendApprovals.status, "pending"));
 		}
+		await recordActivity(access.env, { type: "workspace.settings_changed", actorUserId: access.userId, metadata: { names: ["assistantEnabled"] }, request });
 		return Response.json({ assistantEnabled: enabled.data.enabled }, { headers: { "Cache-Control": "no-store" } });
 	}
 	const parsed = providerSchema.safeParse(body);
@@ -79,5 +84,6 @@ export async function PUT(request: Request) {
 		updatedAt: new Date(),
 	};
 	await getDb(access.env).insert(appSettings).values({ id: AGENT_SETTINGS_ID, ...values }).onConflictDoUpdate({ target: appSettings.id, set: values });
+	await recordActivity(access.env, { type: "workspace.settings_changed", actorUserId: access.userId, metadata: { names: ["assistantProvider"] }, request });
 	return Response.json({ config: await getAgentProviderPublicConfig(access.env), assistantEnabled: await getAgentEnabled(access.env), cloudflareAvailable: !!access.env.AI }, { headers: { "Cache-Control": "no-store" } });
 }

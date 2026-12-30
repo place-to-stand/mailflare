@@ -1,0 +1,24 @@
+{
+	"name": "@mailflare/plugin-storage-s3",
+	"version": "0.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./platform": "./src/platform.ts"
+	},
+	"mailflare": {
+		"id": "storage-s3",
+		"name": "S3-compatible storage",
+		"description": "Object storage in AWS S3, Backblaze B2 or another S3-compatible service.",
+		"kind": "provider",
+		"requires": [],
+		"mailflare": ">=0.6.5",
+		"capabilities": [],
+		"repository": "coworkinc/plugin-storage-s3"
+	},
+	"dependencies": {
+		"@mailflare/plugin-sdk": "*"
+	},
+	"license": "MIT"
+}

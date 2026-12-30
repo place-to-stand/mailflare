@@ -8,7 +8,7 @@ import { isOthersDraft } from "@/lib/email/draft-access";
 import { createAuditLogs } from "@/lib/mailboxes/audit";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import type { MailboxAccessLevel } from "@/lib/mailboxes/types";
-import { applySpamFeedback } from "@/lib/spam/feedback";
+import { applySpamFeedback } from "@/lib/spam/service";
 import { claimMessageActionUndoToken, releaseMessageActionUndoClaim } from "./claims";
 import {
 	actionNeedsManage,

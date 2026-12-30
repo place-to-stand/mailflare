@@ -13,4 +13,8 @@ export type ActivityLog = {
 	metadata: string | null;
 	createdAt: string;
 	actorEmail: string | null;
+	/** The activity type's name: a translation key or plain text. */
+	label: string | null;
+	group: string;
+	detail: string;
 };

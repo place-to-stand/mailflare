@@ -13,6 +13,7 @@ import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
 import { authorizeSecurityChange } from "@/lib/auth/webauthn/authorize";
 import { authError } from "@/lib/http/auth-error";
 import { forwardTargetChanged, isExternalForwardTarget } from "@/lib/routing/forward-proof";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -79,6 +80,8 @@ export async function POST(request: Request) {
 		keepCopy: target.keepCopy,
 		priority: parsed.data.priority,
 	});
+
+	await recordActivity(env, { type: "routing_rule.created", actorUserId: user.id, mailboxId: mailbox.id, metadata: { ruleId: id }, request });
 
 	return NextResponse.json({ id, ...parsed.data });
 }

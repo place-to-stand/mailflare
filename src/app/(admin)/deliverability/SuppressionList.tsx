@@ -1,5 +1,6 @@
 "use client";
 
+import { formatTableDate } from "@/lib/time/utils";
 import { useCallback, useEffect, useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
@@ -7,7 +8,7 @@ import { confirmDestructive } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Select } from "@/components/ui/select";
 import type { SuppressionPage } from "./types";
-import { confirmSuppression, deleteSuppression, fetchSuppressions, formatEventDate, PAGE_SIZE } from "./utils";
+import { confirmSuppression, deleteSuppression, fetchSuppressions, PAGE_SIZE } from "./utils";
 
 export function SuppressionList({ domainId }: { domainId: string }) {
 	const { t } = useLanguage();
@@ -84,7 +85,7 @@ export function SuppressionList({ domainId }: { domainId: string }) {
 						<td className="px-4 py-3">{t(`deliverability.reason.${row.reason}`)}{!row.confirmed && <span title={t("deliverability.unconfirmedHint")} className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{t("deliverability.unconfirmed")}</span>}</td>
 						<td className="px-4 py-3">{t(`deliverability.source.${row.source}`)}</td>
 						<td className="px-4 py-3 text-right tabular-nums">{row.eventCount}</td>
-						<td className="whitespace-nowrap px-4 py-3 text-neutral-600">{formatEventDate(row.lastEventAt)}</td>
+						<td className="whitespace-nowrap px-4 py-3 text-neutral-600">{formatTableDate(row.lastEventAt)}</td>
 						<td className="space-x-2 whitespace-nowrap px-4 py-3 text-right">{!row.confirmed && <Button type="button" variant="outline" size="sm" aria-label={`${t("deliverability.confirm")} ${row.email}`} onClick={() => void confirm(row.id)}>{t("deliverability.confirm")}</Button>}<Button type="button" variant="outline" size="sm" aria-label={`${t("deliverability.remove")} ${row.email}`} onClick={() => void remove(row.id, row.email)}>{t("deliverability.remove")}</Button></td>
 					</tr>)}
 					{page && page.items.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-neutral-500">{t("deliverability.empty")}</td></tr>}

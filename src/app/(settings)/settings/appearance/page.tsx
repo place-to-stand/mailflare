@@ -1,29 +1,27 @@
 "use client";
 
-import { SettingsHeading } from "@/components/settings/settings-heading";
+import { SettingsPage, SettingsSection } from "@/components/settings/settings-page";
 import { useLanguage } from "@/components/language-provider";
-import { Panel, PanelSection } from "@/design-system";
+import { useShowsCoreSettings } from "@/plugins/use-app-settings";
 import { AppearanceSettings } from "@/components/settings/appearance-settings";
 import { InboxReadingLayoutSettings } from "@/components/settings/inbox-reading-layout-settings";
 import { InboxThreadingSettings } from "@/components/settings/inbox-threading-settings";
 
 export default function SettingsAppearancePage() {
 	const { t } = useLanguage();
+	// Mail reading settings: here only while the installed Email release has no settings screen of its own for them.
+	const mail = useShowsCoreSettings("app-email");
 	return (
-		<div className="pb-4">
-			<h1 className="sr-only">{t("settings.nav.appearance")}</h1>
-			<section className="space-y-4">
-				<SettingsHeading title={t("settings.nav.appearance")} description={t("settingsPage.appearance.description")} />
-				<Panel padding="none" className="space-y-6">
-					<div>
-						<AppearanceSettings />
-						<InboxReadingLayoutSettings />
-					</div>
-					<PanelSection title={t("settingsPage.appearance.threading")} description={t("settingsPage.appearance.threadingDescription")}>
-						<InboxThreadingSettings />
-					</PanelSection>
-				</Panel>
-			</section>
-		</div>
+		<SettingsPage sections crumbs={[{ label: t("settings.nav.appearance") }]}>
+			<SettingsSection>
+				<AppearanceSettings />
+				{mail && <InboxReadingLayoutSettings />}
+			</SettingsSection>
+			{mail && (
+				<SettingsSection title={t("settingsPage.appearance.threading")} description={t("settingsPage.appearance.threadingDescription")}>
+					<InboxThreadingSettings />
+				</SettingsSection>
+			)}
+		</SettingsPage>
 	);
 }

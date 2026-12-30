@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNotNull, lt, lte, gte, sql } from "drizzle-orm";
 import { getDb } from "@/db";
-import { deliverabilityAlerts, deliverabilityReports, dmarcDailyStats as stats, domainDeliverability, domains, tlsDailyStats, users } from "@/db/schema";
+import { deliverabilityAlerts, deliverabilityReports, deliveryDailyStats, dmarcDailyStats as stats, domainDeliverability, domains, tlsDailyStats, users } from "@/db/schema";
 import { isMissingColumnError, isMissingTableError } from "@/lib/database-errors";
 import type { SystemMailInput } from "@/lib/email/system-mail-types";
 import { retireMtaSts, type MtaStsDeps } from "./mta-sts-admin";
@@ -15,7 +15,7 @@ export const RETENTION = Object.freeze({
 	 * use another's share. Each is at least one domain's maximum daily inflow (5,000 aggregate rows; 300 + 2,000
 	 * report rows, see INGEST_LIMITS); a larger backlog clears over the following runs.
 	 */
-	batches: { stats: 12, tls: 12, reports: 6, alerts: 2 },
+	batches: { delivery: 2, stats: 12, tls: 12, reports: 6, alerts: 2 },
 	/** D1 allows 100 bound parameters per statement. */
 	deleteChunk: 90,
 });
@@ -162,6 +162,10 @@ async function runRetention(env: CloudflareEnv, now: Date) {
 	await purge(db, RETENTION.batches.alerts,
 		async (limit) => (await db.select({ id: deliverabilityAlerts.id }).from(deliverabilityAlerts).where(and(isNotNull(deliverabilityAlerts.acknowledgedAt), lt(deliverabilityAlerts.createdAt, cutoff))).limit(limit)).map((row) => row.id),
 		(ids) => db.delete(deliverabilityAlerts).where(inArray(deliverabilityAlerts.id, ids)));
+	// Last, so a database without this table yet still purges the others.
+	await purge(db, RETENTION.batches.delivery,
+		async (limit) => (await db.select({ id: deliveryDailyStats.id }).from(deliveryDailyStats).where(lt(deliveryDailyStats.day, isoDay(cutoff))).limit(limit)).map((row) => row.id),
+		(ids) => db.delete(deliveryDailyStats).where(inArray(deliveryDailyStats.id, ids)));
 }
 
 /**

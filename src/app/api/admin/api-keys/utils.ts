@@ -13,6 +13,7 @@ import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
 import { consumeStepUpGrant } from "@/lib/auth/webauthn/grants";
 import { authError } from "@/lib/http/auth-error";
+import { recordAccessDenied, recordActivity } from "@/lib/activity/record";
 
 const adminScopes = new Set<string>(ADMIN_API_KEY_SCOPES);
 const createKeySchema = z.object({
@@ -26,7 +27,10 @@ async function authorize(request: Request) {
 	const env = getEnv();
 	const session = await requireSessionUser(env, request);
 	if (session.error) return { env, user: null, error: session.error };
-	if (!isPrimaryAdmin(session.user)) return { env, user: null, error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+	if (!isPrimaryAdmin(session.user)) {
+		await recordAccessDenied(env, session.user.id, "api_keys", request);
+		return { env, user: null, error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
+	}
 	return { env, user: session.user, error: null };
 }
 
@@ -68,6 +72,7 @@ export async function POST(request: Request) {
 		keySha256: sha256,
 		scopes: scopesToJson([...new Set(parsed.data.scopes)]),
 	});
+	await recordActivity(access.env, { type: "api_key.created", actorUserId: access.user!.id, metadata: { name: parsed.data.name, kind: parsed.data.mcpAllowed ? "admin MCP" : "admin API" }, request });
 	return NextResponse.json({ key: fullKey });
 }
 
@@ -78,9 +83,10 @@ export async function DELETE(request: Request) {
 	const id = new URL(request.url).searchParams.get("id");
 	if (!id) return NextResponse.json({ error: "Key required" }, { status: 400 });
 	const db = getDb(access.env);
-	const [key] = await db.select({ id: apiKeys.id, scopes: apiKeys.scopes }).from(apiKeys).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, access.user!.id))).limit(1);
+	const [key] = await db.select({ id: apiKeys.id, name: apiKeys.name, scopes: apiKeys.scopes }).from(apiKeys).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, access.user!.id))).limit(1);
 	if (!key || !parseScopes(key.scopes).some((scope) => adminScopes.has(scope))) return NextResponse.json({ error: "Key not found" }, { status: 404 });
 	await db.update(agentSendApprovals).set({ status: "cancelled" }).where(and(eq(agentSendApprovals.requestKeyId, id), eq(agentSendApprovals.status, "pending")));
 	await db.delete(apiKeys).where(eq(apiKeys.id, id));
+	await recordActivity(access.env, { type: "api_key.deleted", actorUserId: access.user!.id, metadata: { name: key.name, kind: "admin" }, request });
 	return NextResponse.json({ ok: true });
 }

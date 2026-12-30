@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { formatUserDate } from "@/lib/time/utils";
 import type { MobileDevice } from "./device-settings-types";
 import { loadDevices, signOutDevice } from "./device-settings-utils";
+import { EmptyState, Panel } from "@/design-system";
 
 /**
  * Settings > Security card listing phones and tablets signed in with the
@@ -39,7 +40,7 @@ export function DeviceSettings() {
 	}
 
 	if (!devices) return error ? <p className="text-sm text-neutral-500">{error}</p> : <Skeleton className="h-16 w-full rounded-2xl" />;
-	if (devices.length === 0) return <p className="text-sm text-neutral-500">{t("devices.empty")}</p>;
+	if (devices.length === 0) return <Panel><EmptyState className="text-sm">{t("devices.empty")}</EmptyState></Panel>;
 
 	return (
 		<div className="space-y-3">

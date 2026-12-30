@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { and, eq, or } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
 import { getDb } from "@/db";
-import { mailboxes, users } from "@/db/schema";
+import { domains, mailboxes, users } from "@/db/schema";
 import { authenticateAdminApiKey } from "@/lib/api/admin-auth";
 import { updateMailboxSchema } from "@/lib/validators";
 import { getMailboxUpdateValues } from "@/app/api/mailboxes/[id]/utils";
 import { ensureMailboxDomainRouting, removeMailboxDomainRouting } from "@/lib/mailboxes/domain-addresses";
 import { getProtectedMailboxId, PRIMARY_MAILBOX_DELETE_ERROR } from "@/lib/mailboxes/primary-mailbox";
 import type { AdminMailboxRouteParams } from "./types";
+import { recordActivity } from "@/lib/activity/record";
 
 async function managedMailbox(request: Request, id: string) {
 	const env = getEnv();
@@ -24,7 +25,7 @@ async function managedMailbox(request: Request, id: string) {
 	}).from(mailboxes).innerJoin(users, eq(mailboxes.userId, users.id))
 		.where(and(eq(mailboxes.id, id), or(eq(users.id, auth.userId), eq(users.createdByUserId, auth.userId)))).limit(1);
 	if (!mailbox) return { env, mailbox: null, error: NextResponse.json({ error: "Mailbox not found" }, { status: 404 }) };
-	return { env, mailbox, error: null };
+	return { env, mailbox, actorUserId: auth.userId, error: null };
 }
 
 export async function GET(request: Request, { params }: AdminMailboxRouteParams) {
@@ -66,6 +67,8 @@ export async function DELETE(request: Request, { params }: AdminMailboxRoutePara
 	} catch (error) {
 		return NextResponse.json({ error: error instanceof Error ? error.message : "Failed to remove Cloudflare routing rule" }, { status: 502 });
 	}
+	const [domain] = await db.select({ hostname: domains.hostname }).from(domains).where(eq(domains.id, access.mailbox!.domainId)).limit(1);
 	await db.delete(mailboxes).where(eq(mailboxes.id, access.mailbox!.id));
+	await recordActivity(access.env, { type: "email.mailbox_deleted", actorUserId: access.actorUserId, metadata: { address: `${access.mailbox!.localPart}@${domain?.hostname ?? ""}` } });
 	return NextResponse.json({ ok: true });
 }

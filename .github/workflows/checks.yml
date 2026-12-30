@@ -13,10 +13,17 @@ jobs:
     # Update Mailflare copies .github/workflows into every installation
     # repository; this keeps the checks from running (and using Actions
     # minutes) there.
-    if: github.repository == 'hieunc229/mailflare'
+    if: github.repository == 'coworkinc/mailflare'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      # Each installation has its own config file; one in this repository would reach all of them.
+      - name: No mailflare.config.json in the template
+        run: |
+          if git ls-files --error-unmatch mailflare.config.json >/dev/null 2>&1; then
+            echo "::error file=mailflare.config.json::Remove mailflare.config.json from this change. Change the default in scripts/resolve-plugins-utils.mjs instead."
+            exit 1
+          fi
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -26,5 +33,15 @@ jobs:
       - run: npm run db:bundle
       - run: npm run lint
       - run: npx tsc --noEmit
-      - run: node --test tests/*.test.mjs
+      # Tests of released plugins name their own files as extensions/plugin-<id>, so the links become plain
+      # folders for them. The build below gives the folders their versioned names back.
+      - run: |
+          for link in extensions/plugin-*; do
+            if [ -L "$link" ]; then
+              folder="extensions/$(readlink "$link")"
+              rm "$link"
+              mv "$folder" "$link"
+            fi
+          done
+      - run: node --test tests/*.test.mjs extensions/*/tests/*.test.mjs
       - run: npm run build

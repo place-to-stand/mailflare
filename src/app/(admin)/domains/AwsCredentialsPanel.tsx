@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { confirmDestructive } from "@/components/ui/confirm-dialog";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
+import { Trash2 } from "@/components/icons";
+import { IconButton } from "@/design-system";
 import type { AwsCapabilityReport, AwsConfigStatus } from "@/lib/aws/aws-types";
 import { ApiError, requestJson } from "./api";
 import CredentialRow from "./CredentialRow";
@@ -154,6 +156,9 @@ export default function AwsCredentialsPanel({ domainId, need, onChanged, onLoade
 							ok={!editing && (configured || !!staged[field.id])}
 							label={field.label}
 							envName={field.envName}
+							// One note for the whole set, under its first label.
+							hint={field.id === "accessKeyId" && !fromEnvironment ? t("domains.preferEnv", { names: "AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION" }) : undefined}
+							hintTone="warning"
 							value={field.value}
 							savedText={staged[field.id] ? (field.secret ? "••••••••" : staged[field.id]!) : field.saved}
 							placeholder={field.id === "region" ? "us-east-1" : field.label}
@@ -164,35 +169,40 @@ export default function AwsCredentialsPanel({ domainId, need, onChanged, onLoade
 							busy={busy !== null}
 							onChange={field.set}
 							onSave={() => void save(field.id, field.value)}
+							// One remove for the whole set, on its first row.
+							extra={field.id === "accessKeyId" && configured && !fromEnvironment ? (
+								<IconButton aria-label={t("resend.remove")} title={t("resend.remove")} disabled={busy !== null} onClick={() => void remove()}>
+									<Trash2 className="h-3.5 w-3.5" />
+								</IconButton>
+							) : undefined}
 						/>
 					);
 				})}
 				<datalist id="aws-regions">{REGION_HINTS.map((hint) => <option key={hint} value={hint} />)}</datalist>
 
 				{configured && report && need === "sending" && (
-					<StatusRow ok={report.sending} title={t("aws.sesSending")} hint={t("aws.sesSendingHint")}>
+					<StatusRow ok={report.sending} title={t("aws.sesSending")}>
 						{report.sending ? t("aws.allowedIn", { region: report.region }) : t("aws.missingSes")}
 					</StatusRow>
 				)}
 				{configured && report?.sending && report.productionAccess === false && need === "sending" && (
-					<StatusRow ok={false} title={t("aws.sandbox")} hint={t("aws.sandboxHint")}>
+					<StatusRow ok={false} title={t("aws.sandbox")}>
 						{t("aws.sandboxDetail")}
 					</StatusRow>
 				)}
 				{configured && report && need === "receiving" && (
 					<>
-						<StatusRow ok={report.receivingRegion && report.receiving} title={t("aws.sesReceiving")} hint={t("aws.sesReceivingHint")}>
+						<StatusRow ok={report.receivingRegion && report.receiving} title={t("aws.sesReceiving")}>
 							{!report.receivingRegion ? t("aws.regionCannotReceive", { region: report.region }) : report.receiving ? t("aws.allowedIn", { region: report.region }) : t("aws.missingReceipt")}
 						</StatusRow>
-						<StatusRow ok={report.s3} title="S3" hint={t("aws.s3Hint")}>{report.s3 ? t("aws.allowed") : t("aws.missingS3")}</StatusRow>
-						<StatusRow ok={report.sns} title="SNS" hint={t("aws.snsHint")}>{report.sns ? t("aws.allowed") : t("aws.missingSns")}</StatusRow>
+						<StatusRow ok={report.s3} title="S3">{report.s3 ? t("aws.allowed") : t("aws.missingS3")}</StatusRow>
+						<StatusRow ok={report.sns} title="SNS">{report.sns ? t("aws.allowed") : t("aws.missingSns")}</StatusRow>
 					</>
 				)}
 			</ul>
 			{configured && (
 				<div className="flex flex-wrap justify-end gap-2">
-					<Button size="sm" variant="outline" className="bg-white" disabled={busy !== null} onClick={() => void check()}>{busy === "check" ? t("domains.checking") : t("aws.recheck")}</Button>
-					{!fromEnvironment && <Button size="sm" variant="outline" className="bg-white" disabled={busy !== null} onClick={() => void remove()}>{t("resend.remove")}</Button>}
+					<Button size="sm" variant="outline" className="bg-white px-5" disabled={busy !== null} onClick={() => void check()}>{busy === "check" ? t("domains.checking") : t("aws.recheck")}</Button>
 				</div>
 			)}
 			{busy === "save" && <p role="status" className="text-xs text-neutral-500">{t("aws.validating")}</p>}
@@ -205,7 +215,6 @@ export default function AwsCredentialsPanel({ domainId, need, onChanged, onLoade
 					<pre className="mt-2 max-h-64 overflow-auto rounded bg-neutral-50 p-2">{JSON.stringify(policy, null, 2)}</pre>
 				</details>
 			)}
-			{status !== null && !fromEnvironment && <p className="text-xs text-neutral-500">{t("domains.preferEnv", { names: "AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION" })}</p>}
 			{status !== null && !configured && <p className="text-xs text-neutral-500">{t("aws.createUserHint")}</p>}
 		</div>
 	);

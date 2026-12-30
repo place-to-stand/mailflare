@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getBackupConfigurationStatus } from "@/lib/backups/export";
+import { getBackupConfigurationStatus, listBackupSections } from "@/lib/backups/export";
 import { runDatabaseBackup } from "@/lib/backups/runner";
 import {
 	createBackupRecord,
@@ -16,13 +16,15 @@ export async function GET(request: Request) {
 	if (auth.error) return auth.error;
 	const { env } = auth;
 	try {
-		const [settings, backupList] = await Promise.all([
+		const [settings, backupList, sections] = await Promise.all([
 			getBackupSettings(env),
 			listBackups(env),
+			listBackupSections(env.DB),
 		]);
 		return NextResponse.json({
 			settings,
 			backups: backupList,
+			sections,
 			configuration: getBackupConfigurationStatus(env),
 		});
 	} catch {

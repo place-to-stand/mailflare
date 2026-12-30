@@ -4,7 +4,7 @@ import { dispatchMessagesChanged } from "@/lib/messages/change-events";
 import { performMessageAction } from "@/lib/messages/actions/client";
 import { isReversibleMessageAction } from "@/lib/messages/actions/definitions";
 import { getEmailDisplayName, splitEmailAddressList } from "@/lib/email/address";
-import { formatUserDate, getUserTimeZone, zonedDateFields } from "@/lib/time/utils";
+import { formatTableDate } from "@/lib/time/utils";
 import type { MailboxOption } from "@/components/mailbox-provider";
 import type { EmailPageTitleInput } from "./types";
 import type { MessageFolderConfig } from "./types";
@@ -62,11 +62,7 @@ export function getMessagePreview(message: Message, folder: MessageFolderConfig[
 }
 
 export function formatMessageListTimestamp(createdAt: string, todayKey: string): string {
-	const zone = getUserTimeZone();
-	const date = zonedDateFields(new Date(createdAt), zone);
-	if (date.toISOString().slice(0, 10) === todayKey) return formatUserDate(createdAt, { hour: "2-digit", minute: "2-digit" });
-	if (date.getUTCFullYear().toString() === todayKey.slice(0, 4)) return formatUserDate(createdAt, { month: "short", day: "2-digit" });
-	return formatUserDate(createdAt, { month: "short", day: "2-digit", year: "numeric" });
+	return formatTableDate(createdAt, todayKey);
 }
 
 export function getMailboxAddress(mailbox: Pick<MailboxOption, "localPart" | "hostname"> | null | undefined): string | null {

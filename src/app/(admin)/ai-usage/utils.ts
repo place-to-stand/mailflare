@@ -1,5 +1,5 @@
 import { authFetch } from "@/lib/auth/client";
-import { formatUserDate, getUserTimeZone, recentZonedDays } from "@/lib/time/utils";
+import { formatTableDate, getUserTimeZone, recentZonedDays } from "@/lib/time/utils";
 import type { AiUsageDaily, AiUsageResponse } from "./types";
 
 export async function fetchAiUsage(page: number): Promise<AiUsageResponse> {
@@ -20,7 +20,7 @@ export function formatEstimatedUsd(micros: number | null) {
 }
 
 export function formatUsageDate(value: string) {
-	return formatUserDate(value, { dateStyle: "medium", timeStyle: "short" });
+	return formatTableDate(value);
 }
 
 export function formatUsageProvider(value: string) {

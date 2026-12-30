@@ -1,5 +1,6 @@
 import { and, eq, gt, isNotNull, or } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { recordActivity } from "@/lib/activity/record";
 import { getDb } from "@/db";
 import { users } from "@/db/schema";
 import { getEnv } from "@/lib/cloudflare";
@@ -58,5 +59,6 @@ export async function POST(request: Request) {
 	if (!enabled.length) return authError("last_method", 409);
 	await bumpSecurityVersion(db, auth.user.id);
 	await revokeAllUserKeys(env, auth.user.id);
+	if (auth.user.requireSecondFactor !== parsed.data.enabled) await recordActivity(env, { type: parsed.data.enabled ? "security.two_factor_on" : "security.two_factor_off", actorUserId: auth.user.id, metadata: { kind: "sign_in_requirement" }, request });
 	return NextResponse.json({ ok: true, requireSecondFactor: parsed.data.enabled });
 }

@@ -15,6 +15,7 @@ import { isListedAsAppPassword } from "@/lib/auth/app-password-utils";
 import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
 import { consumeStepUpGrant } from "@/lib/auth/webauthn/grants";
 import { authError } from "@/lib/http/auth-error";
+import { recordActivity } from "@/lib/activity/record";
 
 const createKeySchema = z.object({
 	name: z.string().trim().min(1).max(100),
@@ -83,6 +84,8 @@ export async function POST(request: Request) {
 	});
 	if (mailboxIds.length) await db.insert(mcpKeyMailboxes).values(mailboxIds.map((mailboxId) => ({ keyId: id, mailboxId })));
 
+	await recordActivity(env, { type: "api_key.created", actorUserId: user.id, metadata: { name: parsed.data.name, kind: isAppPassword ? "app password" : "API" }, request });
+
 	return NextResponse.json({ id, name: parsed.data.name, prefix, key: fullKey, mailboxIds });
 }
 
@@ -93,10 +96,11 @@ export async function DELETE(request: Request) {
 	const id = new URL(request.url).searchParams.get("id");
 	if (!id) return NextResponse.json({ error: "Key required" }, { status: 400 });
 	const db = getDb(env);
-	const [key] = await db.select({ id: apiKeys.id, scopes: apiKeys.scopes }).from(apiKeys).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, user.id))).limit(1);
+	const [key] = await db.select({ id: apiKeys.id, name: apiKeys.name, scopes: apiKeys.scopes }).from(apiKeys).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, user.id))).limit(1);
 	if (!key) return NextResponse.json({ error: "Key not found" }, { status: 404 });
 	if (parseScopes(key.scopes).some((scope) => (ADMIN_API_KEY_SCOPES as readonly string[]).includes(scope))) return NextResponse.json({ error: "Manage this key in Admin API keys" }, { status: 403 });
 	await db.update(agentSendApprovals).set({ status: "cancelled" }).where(and(eq(agentSendApprovals.requestKeyId, id), eq(agentSendApprovals.status, "pending")));
 	await db.delete(apiKeys).where(and(eq(apiKeys.id, id), eq(apiKeys.userId, user.id)));
+	await recordActivity(env, { type: "api_key.deleted", actorUserId: user.id, metadata: { name: key.name, kind: "API" }, request });
 	return NextResponse.json({ ok: true });
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { DragEvent } from "react";
+import type { DragEvent, ReactNode } from "react";
 import { useRef, useState } from "react";
 
 import { cn } from "@/lib/utils";
@@ -9,7 +9,8 @@ import { useMailSearch } from "@/components/mail-search/mail-search-context";
 import { useConversationView } from "@/components/messages/use-conversation-view";
 import { useSelectedMailbox } from "./mailbox-provider";
 import { useSidebar } from "./sidebar-state";
-import { Edit02 } from "./icons";
+import { Edit02, MoreVerticalOutline } from "./icons";
+import { AppIcon, DropdownMenu, DropdownMenuContent, DropdownMenuTrigger, IconButton } from "@/design-system";
 import { useCompose } from "./compose/compose-context";
 import { Tooltip } from "./ui/tooltip";
 import { FULL_ROUTE_PREFETCH } from "@/lib/navigation/prefetch";
@@ -20,13 +21,17 @@ type Props = {
   link: NavLink,
   iconClassName?: string,
   labelClassName?: string,
+  /** A long name: one line cut short with a mouse (full on hover), always full on touch. */
   wrap?: boolean,
   /** Shows an edit button on hover. */
   onEdit?: () => void,
   editLabel?: string,
+  /** Items of a 3 dots menu shown on hover, in place of the edit button. */
+  menu?: ReactNode,
+  menuLabel?: string,
   boldActive?: boolean
 }
-export function NavItem({ link, iconClassName, labelClassName, wrap, onEdit, editLabel, boldActive = true }: Props) {
+export function NavItem({ link, iconClassName, labelClassName, wrap, onEdit, editLabel, menu, menuLabel, boldActive = true }: Props) {
   const pathname = usePathname();
   const router = useRouter();
   const { openComposer } = useCompose();
@@ -42,20 +47,21 @@ export function NavItem({ link, iconClassName, labelClassName, wrap, onEdit, edi
   }
 
   const Icon = link.icon;
-  if (!Icon) return null;
+  if (!Icon && !link.image) return null;
   const active = pathname === link.href || pathname.startsWith(`${link.href}/`);
+  const hasAction = !!(menu || onEdit);
   const classes = cn(
     "flex h-8 items-center gap-4 rounded-r-full text-[13.6px] text-neutral-700 transition-colors max-md:min-h-11 max-md:text-base",
     minimal && "relative mx-auto w-10 justify-center rounded-full px-0",
-    active ? cn("bg-blue-100", boldActive && "font-semibold") : "hover:bg-stone-200/60",
-    onEdit && "group-hover/nav:bg-neutral-200/60",
-    onEdit && active && "group-hover/nav:bg-blue-100",
+    active ? cn("bg-blue-100 dark:text-on-fill", boldActive && "font-semibold") : "hover:bg-neutral-200/60",
+    hasAction && "group-hover/nav:bg-neutral-200/60",
+    hasAction && active && "group-hover/nav:bg-blue-100",
     dragOver && "bg-blue-50 text-blue-900 ring-1 ring-blue-200",
     link.primary &&
     "mb-3 h-12 w-fit rounded-2xl bg-blue-100 px-5 text-blue-950 shadow-sm hover:bg-blue-200",
     link.count && "font-semibold",
     link.primary && minimal && "h-11 w-11 rounded-2xl px-0",
-    wrap && !minimal && "h-8 items-start py-2",
+    wrap && !minimal && "h-auto min-h-8 items-start py-2",
   );
   const dropProps = link.onMessageDrop
     ? {
@@ -75,7 +81,7 @@ export function NavItem({ link, iconClassName, labelClassName, wrap, onEdit, edi
     }
     : {};
 
-  if (link.href === "/compose") {
+  if (Icon && link.href === "/compose") {
     const composeButton = (
       <button
         type="button"
@@ -125,20 +131,20 @@ export function NavItem({ link, iconClassName, labelClassName, wrap, onEdit, edi
       onFocus={prefetch}
       aria-current={active ? "page" : undefined}
       aria-label={minimal ? (typeof link.count === "number" && link.count > 0 ? `${link.label}, ${link.count}` : link.label) : undefined}
-      className={cn(!minimal && "pl-7 h-8", classes, onEdit && !minimal && !link.count && "[@media(hover:hover)]:pr-11")}
+      className={cn(!minimal && "pl-7 h-8", classes, hasAction && !minimal && !link.count && "[@media(hover:hover)]:pr-11")}
       {...dropProps}
     >
-      <Icon
+      {link.image ? <AppIcon src={link.image} className="size-5 shrink-0 md:size-4.5" /> : Icon && <Icon
         // className={minimal ? "h-4 w-4" : "h-5 w-5"}
         style={{ color: link.iconColor }}
         size={18}
         strokeWidth={2}
         weight={active ? "fill" : undefined}
         className={cn("max-md:h-5 max-md:w-5", iconClassName)}
-      />
-      {!minimal && <span className={cn("flex-1 text-[13.6px]", wrap && "min-w-0 wrap-break-words leading-4 max-md:leading-6", labelClassName, active ? "font-bold" : typeof link.count === "number" && link.count > 0 ? "font-bold" : "font-[450]")}>{link.label}</span>}
+      />}
+      {!minimal && <span className={cn("flex-1 text-[13.6px]", wrap && "min-w-0 wrap-break-words leading-4 max-md:leading-6 pointer-fine:truncate pointer-fine:group-hover/nav:whitespace-normal pointer-fine:group-focus-within/nav:whitespace-normal", labelClassName, active ? "font-semibold" : typeof link.count === "number" && link.count > 0 ? "font-semibold" : "")}>{link.label}</span>}
       {!minimal && typeof link.count === "number" && link.count > 0 && (
-        <span className={cn("ml-auto mr-3 rounded-full px-2 py-0.5 text-xs font-semibold text-neutral-700", wrap && "shrink-0 py-0 leading-5", onEdit && "[@media(hover:hover)]:group-focus-within/nav:invisible [@media(hover:hover)]:group-hover/nav:invisible", active ? "font-semibold" : "font-normal")}>
+        <span className={cn("ml-auto mr-3 rounded-full px-2 py-0.5 text-xs font-semibold text-neutral-700", wrap && "shrink-0 py-0 leading-5", hasAction && "[@media(hover:hover)]:group-focus-within/nav:invisible [@media(hover:hover)]:group-hover/nav:invisible", active ? "font-semibold dark:text-on-fill" : "font-normal")}>
           {link.count > 99 ? "99+" : link.count}
         </span>
       )}
@@ -150,20 +156,38 @@ export function NavItem({ link, iconClassName, labelClassName, wrap, onEdit, edi
     </Link>
   );
 
-  if (onEdit && !minimal) {
+  if (hasAction && !minimal) {
     // The button sits beside the link, since a link cannot contain a button.
     return (
       <div className="group/nav relative">
         {navLink}
-        <button
-          type="button"
-          onClick={onEdit}
-          aria-label={editLabel}
-          title={editLabel}
-          className="pointer-events-none absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-neutral-600 opacity-0 hover:bg-white hover:text-neutral-900 focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/nav:pointer-events-auto group-hover/nav:opacity-100 [@media(hover:none)]:hidden"
-        >
-          <Edit02 size={14} aria-hidden="true" />
-        </button>
+        {menu ? (
+          // Portal events still bubble here, so this also keeps a press in the menu from dragging the row.
+          <span onPointerDown={(event) => event.stopPropagation()}>
+            <DropdownMenu modal={false}>
+              <DropdownMenuTrigger asChild>
+                <IconButton
+                  aria-label={menuLabel ?? link.label ?? ""}
+                  title={menuLabel}
+                  className="pointer-events-none absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center p-0 opacity-0 hover:bg-surface focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/nav:pointer-events-auto group-hover/nav:opacity-100 data-[state=open]:pointer-events-auto data-[state=open]:opacity-100 [@media(hover:none)]:hidden"
+                >
+                  <MoreVerticalOutline size={14} weight="fill" aria-hidden="true" />
+                </IconButton>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent side="right" align="start" className="min-w-40">{menu}</DropdownMenuContent>
+            </DropdownMenu>
+          </span>
+        ) : (
+          <button
+            type="button"
+            onClick={onEdit}
+            aria-label={editLabel}
+            title={editLabel}
+            className="pointer-events-none absolute right-2 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full text-neutral-600 opacity-0 hover:bg-white hover:text-neutral-900 focus-visible:pointer-events-auto focus-visible:opacity-100 group-hover/nav:pointer-events-auto group-hover/nav:opacity-100 [@media(hover:none)]:hidden"
+          >
+            <Edit02 size={14} aria-hidden="true" />
+          </button>
+        )}
       </div>
     );
   }

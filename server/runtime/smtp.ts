@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { SMTPServer } from "smtp-server";
 import type { SMTPServerSession } from "smtp-server";
-import { intakeIncomingMail } from "@/lib/email/intake";
+import { intakeIncomingMail } from "@/lib/email/incoming-service";
 import { inboundAttachmentLimitReasonFromRaw } from "@/lib/email/inbound-attachments";
 import { recordRuleMatch, resolveInboundAddress } from "@/lib/email/routing";
 import { isPublicIpv4 } from "@/lib/spam/domain-utils";

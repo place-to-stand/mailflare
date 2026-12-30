@@ -19,24 +19,24 @@ const TOKEN_MINUTES = 30;
  * the account exists or has one: the caller always answers the same way, so
  * the form cannot be used to probe for addresses.
  */
-export async function requestPasswordReset(env: CloudflareEnv, email: string, origin: string, t: Translator): Promise<void> {
+export async function requestPasswordReset(env: CloudflareEnv, email: string, origin: string, t: Translator): Promise<boolean> {
 	const db = getDb(env);
 	const [user] = await db.select().from(users).where(eq(users.email, email.trim().toLowerCase())).limit(1);
 	// The response stays uniform for the caller, but the operator needs to know
 	// why no mail went out, so each skip is logged (without the address).
-	if (!user) return;
+	if (!user) return false;
 	if (user.disabled) {
 		console.warn("Password reset skipped: account is disabled");
-		return;
+		return false;
 	}
 	if (!user.resetEmail) {
 		console.warn("Password reset skipped: account has no recovery email");
-		return;
+		return false;
 	}
 	// Fork: a passkey-only account must not regain password sign-in through email.
 	if (!hasPasswordHash(user.passwordHash)) {
 		console.warn("Password reset skipped: account signs in with passkeys only");
-		return;
+		return false;
 	}
 
 	const token = newId("prt");
@@ -54,6 +54,7 @@ export async function requestPasswordReset(env: CloudflareEnv, email: string, or
 		...buildPasswordResetEmail(t, { email: user.email, appName, link, minutes: TOKEN_MINUTES }),
 	});
 	if (!sent) console.warn("Password reset requested but no domain can send mail; link not delivered");
+	return !!sent;
 }
 
 /** Redeem a link: sets the password, burns the token, and signs the user out everywhere. */

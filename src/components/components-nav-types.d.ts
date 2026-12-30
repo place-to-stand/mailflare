@@ -5,6 +5,8 @@ export type NavLink = {
 	label?: string;
 	icon?: LucideIcon;
 	iconColor?: string;
+	/** An app's logo, shown in place of `icon`. */
+	image?: string;
 	primary?: boolean;
 	preloadMessages?: boolean;
 	count?: number;

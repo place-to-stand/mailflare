@@ -1,0 +1,46 @@
+{
+	"name": "@mailflare/plugin-email-client",
+	"version": "1.1.0",
+	"private": true,
+	"type": "module",
+	"exports": {
+		".": "./src/index.ts",
+		"./routes": "./src/routes.ts",
+		"./pages": "./src/pages.tsx"
+	},
+	"mailflare": {
+		"id": "email-client",
+		"name": "Email accounts",
+		"description": "Add Gmail, Outlook or any IMAP/SMTP account and use it inside the inbox.",
+		"kind": "app",
+		"requires": {
+			"app-email": "^1.0.0"
+		},
+		"uses": {},
+		"mailflare": ">=0.6.0",
+		"capabilities": [],
+		"tables": [
+			"email_client_accounts",
+			"email_client_folders",
+			"email_client_messages"
+		],
+		"app": {
+			"href": "/email-accounts",
+			"labelKey": "account.addAnother",
+			"order": 90,
+			"routes": [
+				"email-client"
+			],
+			"pages": [
+				"/email-accounts"
+			]
+		},
+		"sdk": "^1.0.0",
+		"isolated": true,
+		"repository": "coworkinc/plugin-email-client"
+	},
+	"dependencies": {
+		"@mailflare/plugin-sdk": "*"
+	},
+	"license": "AGPL-3.0-only"
+}

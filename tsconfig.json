@@ -20,6 +20,17 @@
 			}
 		],
 		"paths": {
+			"@mailflare/plugin-*/ui": ["./extensions/plugin-*/src/ui"],
+			"@mailflare/plugin-*/driver": ["./extensions/plugin-*/src/driver"],
+			"@mailflare/plugin-*/mail": ["./extensions/plugin-*/src/mail"],
+			"@mailflare/plugin-*/platform": ["./extensions/plugin-*/src/platform"],
+			"@mailflare/plugin-*/video": ["./extensions/plugin-*/src/video"],
+			"@mailflare/plugin-sdk": ["./src/plugins/sdk/index"],
+			"@mailflare/plugin-sdk/host/*": ["./src/plugins/sdk/host/*"],
+			"@mailflare/plugin-sdk/*": ["./src/plugins/sdk/*"],
+			"@mailflare/plugin-app-*/routes": ["./extensions/plugin-app-*/src/routes"],
+			"@mailflare/plugin-app-*/pages": ["./extensions/plugin-app-*/src/pages"],
+			"@mailflare/plugin-*": ["./extensions/plugin-*/src/index"],
 			"@/*": ["./src/*"]
 		},
 		"types": [
@@ -30,5 +41,5 @@
 		]
 	},
 	"include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", "src/app/.well-known/**/*.ts", ".next/types/**/*.ts", ".next/dev/types/**/*.ts", ".next-node/types/**/*.ts", ".next-node/dev/types/**/*.ts"],
-	"exclude": ["node_modules"]
+	"exclude": ["node_modules", "extensions/*@*"]
 }

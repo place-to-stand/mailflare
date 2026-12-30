@@ -22,7 +22,9 @@ export type StepUpAction =
 	| "webhook.change"
 	| "app_password.create"
 	| "api_key.create"
-	| "mcp_key.approve_own_sends";
+	| "mcp_key.approve_own_sends"
+	| "oidc.link"
+	| "oidc.unlink";
 
 export type StepUpGrantInput = {
 	token: string;

@@ -79,9 +79,79 @@ export function getDisplayLocale(): string | undefined {
 	return document.documentElement.lang || undefined;
 }
 
+export type DateOrderPreference = "auto" | "dmy" | "mdy" | "ymd";
+export type HourPreference = "auto" | "12h" | "24h";
+
+const DATE_ORDER_STORAGE_KEY = "mailflare-date-format";
+const HOUR_STORAGE_KEY = "mailflare-time-format";
+
+function readStored(key: string): string | null {
+	if (typeof window === "undefined") return null;
+	try { return window.localStorage.getItem(key); }
+	catch { return null; }
+}
+
+function writeStored(key: string, value: string): void {
+	try {
+		if (value === "auto") window.localStorage.removeItem(key);
+		else window.localStorage.setItem(key, value);
+	} catch { /* The automatic format remains without storage. */ }
+}
+
+export function readDateOrderPreference(): DateOrderPreference {
+	const saved = readStored(DATE_ORDER_STORAGE_KEY);
+	return saved === "dmy" || saved === "mdy" || saved === "ymd" ? saved : "auto";
+}
+
+export function readHourPreference(): HourPreference {
+	const saved = readStored(HOUR_STORAGE_KEY);
+	return saved === "12h" || saved === "24h" ? saved : "auto";
+}
+
+export const saveDateOrderPreference = (value: DateOrderPreference) => writeStored(DATE_ORDER_STORAGE_KEY, value);
+export const saveHourPreference = (value: HourPreference) => writeStored(HOUR_STORAGE_KEY, value);
+
+/** The fields a `dateStyle` stands for, so a chosen date order can rearrange them. */
+const DATE_STYLE_FIELDS: Record<"full" | "long" | "medium" | "short", Intl.DateTimeFormatOptions> = {
+	full: { weekday: "long", month: "long", day: "numeric", year: "numeric" },
+	long: { month: "long", day: "numeric", year: "numeric" },
+	medium: { month: "short", day: "numeric", year: "numeric" },
+	short: { month: "numeric", day: "numeric", year: "numeric" },
+};
+
+function formatInOrder(value: Date, order: Exclude<DateOrderPreference, "auto">, locale: string | undefined, options: Intl.DateTimeFormatOptions, zone: string): string {
+	const { dateStyle, timeStyle, weekday, year, month, day, hour, minute, second, hour12 } = options;
+	const dateFields = dateStyle ? DATE_STYLE_FIELDS[dateStyle] : { weekday, year, month, day };
+	const parts = Object.fromEntries(getDisplayFormatter(locale, order === "ymd" ? { ...dateFields, month: "2-digit", day: "2-digit" } : dateFields, zone).formatToParts(value).map((part) => [part.type, part.value]));
+	const numeric = /^\d+$/.test(parts.month);
+	let date: string;
+	if (order === "ymd") date = [parts.year, parts.month, parts.day].filter(Boolean).join("-");
+	else if (numeric) date = [...(order === "dmy" ? [parts.day, parts.month] : [parts.month, parts.day]), parts.year].filter(Boolean).join("/");
+	else if (order === "dmy") date = [parts.day, parts.month, parts.year].filter(Boolean).join(" ");
+	else date = [`${parts.month} ${parts.day}`, parts.year].filter(Boolean).join(", ");
+	if (parts.weekday) date = `${parts.weekday}, ${date}`;
+	const timeFields = timeStyle ? { timeStyle, hour12 } : { hour, minute, second, hour12 };
+	return timeStyle || hour ? `${date}, ${getDisplayFormatter(locale, timeFields, zone).format(value)}` : date;
+}
+
 export function formatUserDate(value: Date | string, options: Intl.DateTimeFormatOptions): string {
 	const zone = typeof options.timeZone === "string" ? options.timeZone : getUserTimeZone();
-	return getDisplayFormatter(getDisplayLocale(), options, zone).format(new Date(value));
+	const locale = getDisplayLocale();
+	const hours = readHourPreference();
+	const chosen = hours !== "auto" && (options.hour || options.timeStyle) ? { ...options, hourCycle: undefined, hour12: hours === "12h" } : options;
+	const order = readDateOrderPreference();
+	if (order !== "auto" && (chosen.dateStyle || (chosen.month && chosen.day))) return formatInOrder(new Date(value), order, locale, chosen, zone);
+	return getDisplayFormatter(locale, chosen, zone).format(new Date(value));
+}
+
+/** Dates in tables: the time today, "MMM DD" this year, else "MMM DD, YYYY". `todayKey` is today as YYYY-MM-DD in the user's zone. */
+export function formatTableDate(value: Date | string, todayKey?: string): string {
+	const zone = getUserTimeZone();
+	const today = todayKey ?? zonedDateFields(new Date(), zone).toISOString().slice(0, 10);
+	const day = zonedDateFields(new Date(value), zone).toISOString().slice(0, 10);
+	if (day === today) return formatUserDate(value, { hour: "2-digit", minute: "2-digit" });
+	if (day.slice(0, 4) === today.slice(0, 4)) return formatUserDate(value, { month: "short", day: "2-digit" });
+	return formatUserDate(value, { month: "short", day: "2-digit", year: "numeric" });
 }
 
 export function formatUserDateTimeLocal(value: Date): string {

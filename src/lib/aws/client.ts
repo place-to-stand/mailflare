@@ -32,6 +32,8 @@ export type AwsRequest = {
 	service: string;
 	/** Defaults to `${service}.${region}.amazonaws.com`. */
 	host?: string;
+	/** Defaults to https. */
+	protocol?: string;
 	method?: string;
 	path?: string;
 	query?: Record<string, string>;
@@ -44,7 +46,7 @@ export type AwsRequest = {
 export async function awsRequest(request: AwsRequest): Promise<Response> {
 	const { config, service } = request;
 	const region = request.region ?? config.region;
-	const url = new URL(`https://${request.host ?? `${service}.${region}.amazonaws.com`}${request.path ?? "/"}`);
+	const url = new URL(`${request.protocol ?? "https:"}//${request.host ?? `${service}.${region}.amazonaws.com`}${request.path ?? "/"}`);
 	for (const [name, value] of Object.entries(request.query ?? {})) url.searchParams.set(name, value);
 	const body = request.body ?? "";
 	const method = request.method ?? "GET";

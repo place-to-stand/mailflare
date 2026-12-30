@@ -1,3 +1,4 @@
+import { recordAccessDenied } from "@/lib/activity/record";
 import { NextResponse } from "next/server";
 import { isPrimaryAdmin } from "@/lib/auth/admin";
 import { requireUser } from "@/lib/auth/cookies";
@@ -19,6 +20,7 @@ export async function authorizeBackupAdmin(request: Request) {
 		return { env, user: null, error: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) } as const;
 	}
 	if (!isPrimaryAdmin(user)) {
+		await recordAccessDenied(env, user.id, "backups", request);
 		return { env, user: null, error: NextResponse.json({ error: "Forbidden" }, { status: 403 }) } as const;
 	}
 	return { env, user, error: null } as const;

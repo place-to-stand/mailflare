@@ -7,6 +7,8 @@ await build({
 	entryPoints: ["server/index.ts"],
 	outfile: "dist/server.mjs",
 	bundle: true,
+	// Node resolves an external ESM import literally, and Next has no "exports" map: it needs the file name.
+	plugins: [{ name: "next-headers", setup: (builder) => builder.onResolve({ filter: /^next\/headers$/ }, () => ({ path: "next/headers.js", external: true })) }],
 	platform: "node",
 	format: "esm",
 	target: "node22",
@@ -18,7 +20,8 @@ await build({
 		"pg", "postgres", "mysql2", "@libsql/client", "@neondatabase/serverless", "@planetscale/database", "@electric-sql/pglite",
 	],
 	alias: { "cloudflare:workers": "./server/runtime/cloudflare-workers.ts" },
-	banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+	// The first import runs before any other: `next/headers` needs this global, which Next only sets once it loads.
+	banner: { js: "import \"data:text/javascript,import{AsyncLocalStorage}from'node:async_hooks';globalThis.AsyncLocalStorage??=AsyncLocalStorage\"; import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
 	define: { "process.env.MAILFLARE_RUNTIME": '"node"' },
 	logLevel: "info",
 });

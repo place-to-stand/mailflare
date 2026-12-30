@@ -12,6 +12,7 @@ import { AccountSecurityChangedError, PasskeyOnlyPasswordError, selectAccountByI
 import { deleteUserSessions } from "@/lib/auth/session";
 import { createAuditLog } from "@/lib/mailboxes/audit";
 import type { AdminAccountRouteParams } from "./types";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function GET(request: Request, { params }: AdminAccountRouteParams) {
 	const env = getEnv();
@@ -91,5 +92,11 @@ export async function PATCH(request: Request, { params }: AdminAccountRouteParam
 		...(parsed.data.driveEnabled !== undefined ? { driveEnabled: parsed.data.driveEnabled } : {}),
 		...(parsed.data.forwardingEmail !== undefined ? { forwardingEmail: parsed.data.forwardingEmail } : {}),
 	}).where(eq(users.id, id));
+	const changes = { actorUserId: auth.userId, targetUserId: id, request };
+	const role = account.isPrimaryAdmin ? "admin" : parsed.data.role;
+	if (role !== account.role) await recordActivity(env, { ...changes, type: "account.role_changed", metadata: { email: account.email, role } });
+	if (parsed.data.forwardingEmail !== undefined && parsed.data.forwardingEmail !== account.forwardingEmail) await recordActivity(env, { ...changes, type: "account.forwarding_changed", metadata: { email: account.email } });
+	const disabled = account.isPrimaryAdmin ? false : parsed.data.disabled;
+	if (disabled !== undefined && disabled !== account.disabled) await recordActivity(env, { ...changes, type: disabled ? "account.suspended" : "account.enabled" });
 	return NextResponse.json({ ok: true });
 }

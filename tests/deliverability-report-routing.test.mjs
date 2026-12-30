@@ -12,9 +12,9 @@ after(() => rmSync(outDir, { recursive: true, force: true }));
 
 await build({
 	entryPoints: {
-		incoming: join(root, "src/lib/email/incoming.ts"),
-		inbound: join(root, "src/lib/email/inbound.ts"),
-		intake: join(root, "src/lib/email/intake.ts"),
+		incoming: join(root, "extensions/plugin-app-email/src/system/lib/incoming/incoming.ts"),
+		inbound: join(root, "extensions/plugin-app-email/src/system/lib/incoming/process.ts"),
+		intake: join(root, "extensions/plugin-app-email/src/system/lib/incoming/intake.ts"),
 		database: join(root, "server/runtime/sqlite-database.ts"),
 		migrate: join(root, "server/runtime/migrate.ts"),
 	},

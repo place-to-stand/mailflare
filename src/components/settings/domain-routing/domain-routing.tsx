@@ -1,9 +1,6 @@
 "use client";
 
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
-import { useSettingsHeaderClass } from "@/components/settings/settings-heading";
-import { useSettingsModal } from "@/components/settings/settings-modal-context";
 import { Table, TableAction, InfoHint } from "@/design-system";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -11,7 +8,6 @@ import { Ban, Forward, Inbox, Info, Pencil, Plus, Trash2 } from "@/components/ic
 import { useLanguage } from "@/components/language-provider";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import {
 	Dialog,
 	DialogContent,
@@ -31,7 +27,7 @@ import { ClientRequestError } from "@/lib/http/client-error";
 import { useSecurityStatus } from "../security-status-store";
 import { StepUpDialog } from "../step-up-dialog";
 import { MAIL_TYPE_UNSAFE_ACTION } from "@/lib/email/mail-type-rule";
-import type { DomainRoutingProps, DomainRule, DomainRuleInput } from "./types";
+import type { DomainRoutingPageProps, DomainRoutingProps, DomainRule, DomainRuleInput } from "./types";
 import {
 	ACTION_LABELS,
 	MATCH_FIELD_LABELS,
@@ -52,8 +48,10 @@ const ACTION_ICONS = {
 	reject: Ban,
 } as const;
 
-export function DomainRouting({ domain }: DomainRoutingProps = {}) {
-	const headerClass = useSettingsHeaderClass();
+export type DomainRoutingState = ReturnType<typeof useDomainRouting>;
+
+/** State, queries and dialogs of the domain routing rules, shared by the admin page and the merged rules table. */
+export function useDomainRouting(domain?: DomainRoutingProps["domain"]) {
 	const { t } = useLanguage();
 	const qc = useQueryClient();
 	const { selectedMailbox, isLoading: isMailboxLoading } = useSelectedMailbox();
@@ -140,68 +138,10 @@ export function DomainRouting({ domain }: DomainRoutingProps = {}) {
 
 	const blockRules = (rules.data?.rules ?? []).filter((r) => r.action === "reject");
 	const fallbackRules = (rules.data?.rules ?? []).filter((r) => r.action !== "reject");
-	if (!canManage) return null;
 	const loading = (!domain && isMailboxLoading) || rules.isLoading;
 
-	return (
-		<div className="space-y-6">
-			<div className={cn("flex flex-wrap items-end justify-between gap-4", headerClass)}>
-				<div>
-					<div className="flex items-center gap-2">
-						<h2 className="text-2xl font-semibold">{t("routing.title")}</h2>
-						<Tooltip label={t("routing.about")}>
-							<button type="button" aria-label={t("routing.aboutLabel")} className="text-neutral-400 hover:text-neutral-700">
-								<Info className="h-4 w-4" />
-							</button>
-						</Tooltip>
-					</div>
-					<p className="mt-1 text-sm text-neutral-500">{t("routing.rulesFor", { host: hostname || t("routing.selectInbox") })}</p>
-				</div>
-				<div className="flex items-end gap-2">
-					<Button onClick={openCreate} disabled={!domainId}>
-						<Plus className="h-4 w-4" /> {t("routing.addRoute")}
-					</Button>
-				</div>
-			</div>
-
-			{!loading && !domain && !mailboxId ? (
-				<Card>
-					<CardContent className="pt-6 text-sm text-neutral-500">
-						{t("routing.selectInboxFirst")}
-					</CardContent>
-				</Card>
-			) : (
-				<div className={domain ? "space-y-1 overflow-hidden rounded-3xl" : undefined}>
-					{(remove.error ?? toggle.error) && (
-						<p role="alert" className={cn("text-sm text-danger", domain ? "bg-white px-6 py-3" : "py-3")}>{(remove.error ?? toggle.error)?.message}</p>
-					)}
-					<RuleSection
-						className="rounded-b-lg rounded-t-3xl"
-						title={t("routing.blockRules")}
-						description={t("routing.blockRulesDescription")}
-						loading={loading}
-						rules={blockRules}
-						hostname={hostname}
-						mailboxes={mailboxes}
-						onEdit={openEdit}
-						onDelete={(id) => remove.mutate(id)}
-						onToggle={(rule) => toggle.mutate({ rule })}
-					/>
-					<RuleSection
-						className="rounded-b-3xl rounded-t-lg"
-						title={t("routing.catchAll")}
-						description={t("routing.catchAllDescription")}
-						loading={loading}
-						rules={fallbackRules}
-						hostname={hostname}
-						mailboxes={mailboxes}
-						onEdit={openEdit}
-						onDelete={(id) => remove.mutate(id)}
-						onToggle={(rule) => toggle.mutate({ rule })}
-					/>
-				</div>
-			)}
-
+	const dialogs = (
+		<>
 			<Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
 				{/* The form grows when the action changes, so the dialog must scroll rather than overflow the viewport. */}
 				<DialogContent className="max-h-[calc(100vh-4rem)] overflow-y-auto sm:max-w-[560px]">
@@ -429,14 +369,49 @@ export function DomainRouting({ domain }: DomainRoutingProps = {}) {
 				onOpenChange={(open) => { if (!open) setTogglingRule(null); }}
 				onAuthorized={(token) => { if (togglingRule) toggle.mutate({ rule: togglingRule, stepUpToken: token }); }}
 			/>
+		</>
+	);
+
+	return { canManage, loading, hostname, domainId, mailboxId, mailboxes, blockRules, fallbackRules, openCreate, openEdit, remove, toggle, dialogs };
+}
+
+export function DomainRouting({ domain, picker, renderHeader }: DomainRoutingPageProps) {
+	const { t } = useLanguage();
+	const { canManage, loading, hostname, domainId, mailboxes, blockRules, fallbackRules, openCreate, openEdit, remove, toggle, dialogs } = useDomainRouting(domain);
+	if (!canManage) return <>{renderHeader?.(picker)}</>;
+
+	const addButton = (
+		<Button onClick={openCreate} disabled={!domainId}>
+			<Plus className="h-4 w-4" /> {t("routing.addRoute")}
+		</Button>
+	);
+
+	return (
+		<div>
+			{renderHeader ? (
+				renderHeader(<>{picker}{addButton}</>)
+			) : (
+				<div className="mb-4 flex justify-end">{addButton}</div>
+			)}
+
+			{(remove.error ?? toggle.error) && (
+				<p role="alert" className="mb-2 text-sm text-danger">{(remove.error ?? toggle.error)?.message}</p>
+			)}
+			<RulesList
+				loading={loading}
+				rules={[...blockRules, ...fallbackRules]}
+				hostname={hostname}
+				mailboxes={mailboxes}
+				onEdit={openEdit}
+				onDelete={(id) => remove.mutate(id)}
+				onToggle={(rule) => toggle.mutate({ rule })}
+			/>
+			{dialogs}
 		</div>
 	);
 }
 
-function RuleSection({
-	className,
-	title,
-	description,
+function RulesList({
 	loading,
 	rules,
 	hostname,
@@ -445,9 +420,6 @@ function RuleSection({
 	onDelete,
 	onToggle,
 }: {
-	className: string;
-	title: string;
-	description: string;
 	loading: boolean;
 	rules: DomainRule[];
 	hostname: string;
@@ -457,61 +429,59 @@ function RuleSection({
 	onToggle: (rule: DomainRule) => void;
 }) {
 	const { t } = useLanguage();
-	const inModal = !!useSettingsModal();
+	if (loading) return <Skeleton className="h-12 w-full rounded-xl" />;
+
 	return (
-		<Card className={inModal ? undefined : `${className} border-0 bg-white px-6`}>
-			<CardHeader>
-				<div className="flex items-center gap-2">
-					<CardTitle className="text-xs uppercase">{title}</CardTitle>
-					<Tooltip label={description}>
-						<button type="button" aria-label={description} className="text-neutral-500"><Info className="h-4 w-4" /></button>
-					</Tooltip>
-				</div>
-			</CardHeader>
-			<CardContent className="pb-5">
-				{loading ? (
-					<Skeleton className="h-12 w-full rounded-xl" />
-				) : rules.length === 0 ? (
-					<p className="text-sm text-neutral-500">{t("routing.noRules")}</p>
-				) : (
-					<Table>
-						<thead>
-							<tr><th>{t("common.name")}</th><th>{t("routing.priority")}</th><th>{t("common.activity")}</th><th><span className="sr-only">{t("common.actions")}</span></th></tr>
-						</thead>
-						<tbody>
-							{rules.map((rule) => {
-								const Icon = ACTION_ICONS[rule.action];
-								const ruleName = rule.name || describeRule(rule, mailboxes, hostname, t);
-								return (
-									<tr key={rule.id}>
-										<td>
-											<span className="flex items-start gap-2">
-												<Icon className="mt-0.5 h-4 w-4 shrink-0 text-fg-muted" aria-hidden="true" />
-												<span className="min-w-0">
-													<span className="flex flex-wrap items-center gap-2 font-medium text-fg">
-														{ruleName}
-														{!rule.enabled && <Badge variant="secondary">{t("routing.disabled")}</Badge>}
-													</span>
-													{rule.name && <span className="block text-xs text-fg-muted">{describeRule(rule, mailboxes, hostname, t)}</span>}
-												</span>
-											</span>
-										</td>
-										<td className="text-fg-muted">{rule.priority}</td>
-										<td className="text-fg-muted">{t("routing.activity", { count: rule.matchCount, last: formatLastMatched(rule.lastMatchedAt, t) })}</td>
-										<td className="whitespace-nowrap text-right">
-											<span className="inline-flex items-center gap-1">
-												<Switch checked={rule.enabled} onCheckedChange={() => onToggle(rule)} aria-label={`${t("routing.enableRule")}: ${ruleName}`} />
-												<TableAction label={t("routing.editRule")} name={ruleName} onClick={() => onEdit(rule)}><Pencil className="h-4 w-4" /></TableAction>
-												<TableAction label={t("rules.delete")} name={ruleName} onClick={() => onDelete(rule.id)}><Trash2 className="h-4 w-4" /></TableAction>
-											</span>
-										</td>
-									</tr>
-								);
-							})}
-						</tbody>
-					</Table>
+		<Table aria-label={t("routingAdmin.title")}>
+			<thead>
+				<tr>
+					<th className="w-px"><span className="sr-only">{t("routing.action")}</span></th>
+					<th>{t("common.name")}</th>
+					<th>{t("routing.priority")}</th>
+					<th>{t("common.activity")}</th>
+					<th><span className="sr-only">{t("common.actions")}</span></th>
+				</tr>
+			</thead>
+			<tbody>
+				{rules.length === 0 && (
+					<tr><td colSpan={5} className="text-fg-muted">{t("routing.noRules")}</td></tr>
 				)}
-			</CardContent>
-		</Card>
+				{rules.map((rule) => {
+					const Icon = ACTION_ICONS[rule.action];
+					const typeName = t(ACTION_LABELS[rule.action]);
+					const ruleName = rule.name || describeRule(rule, mailboxes, hostname, t);
+					return (
+						<tr key={rule.id} className="group">
+							<td className="w-px">
+								<Tooltip label={typeName}>
+									<span role="img" tabIndex={0} aria-label={typeName} className="inline-flex text-fg-muted">
+										<Icon className="h-4 w-4" aria-hidden="true" />
+									</span>
+								</Tooltip>
+							</td>
+							<td>
+								<span className="flex flex-wrap items-center gap-2 font-medium text-fg">
+									{ruleName}
+									{!rule.enabled && <Badge variant="secondary">{t("routing.disabled")}</Badge>}
+								</span>
+								{rule.name && <span className="block text-xs text-fg-muted">{describeRule(rule, mailboxes, hostname, t)}</span>}
+							</td>
+							<td className="text-fg-muted">{rule.priority}</td>
+							<td className="text-fg-muted">{t("routing.activity", { count: rule.matchCount, last: formatLastMatched(rule.lastMatchedAt, t) })}</td>
+							<td className="w-px whitespace-nowrap text-right">
+								<span className="inline-flex items-center gap-3">
+									{/* Hidden until the row is hovered or focused; always shown on touch screens. */}
+									<span className="inline-flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 pointer-coarse:opacity-100">
+										<TableAction label={t("routing.editRule")} name={ruleName} onClick={() => onEdit(rule)}><Pencil className="h-4 w-4" /></TableAction>
+										<TableAction label={t("rules.delete")} name={ruleName} onClick={() => onDelete(rule.id)}><Trash2 className="h-4 w-4" /></TableAction>
+									</span>
+									<Switch size="sm" checked={rule.enabled} onCheckedChange={() => onToggle(rule)} aria-label={`${t("routing.enableRule")}: ${ruleName}`} />
+								</span>
+							</td>
+						</tr>
+					);
+				})}
+			</tbody>
+		</Table>
 	);
 }

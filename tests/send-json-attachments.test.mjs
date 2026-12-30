@@ -12,7 +12,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const directory = mkdtempSync(join(root, "node_modules", "mailflare-send-json-test-"));
 after(() => rmSync(directory, { recursive: true, force: true }));
 await build({
-	entryPoints: [join(root, "src/app/api/send/utils.ts")],
+	entryPoints: [join(root, "extensions/plugin-app-email/src/routes/send/utils.ts")],
 	outfile: join(directory, "entry.mjs"),
 	bundle: true,
 	platform: "node",

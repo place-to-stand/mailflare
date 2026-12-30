@@ -15,10 +15,13 @@ import { countPasskeys } from "@/lib/auth/webauthn/credentials";
 import { countUnusedRecoveryCodes } from "@/lib/auth/recovery-codes";
 import { authError } from "@/lib/http/auth-error";
 import { isForeignBrowserRequest } from "@/lib/auth/origin";
+import { isPasswordLoginEnabled } from "@/lib/auth/password-policy";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function POST(request: Request) {
 	const env = getEnv();
 	if (isForeignBrowserRequest(request)) return authError("verification_failed", 403);
+	if (!isPasswordLoginEnabled(env)) return authError("password_login_disabled", 403);
 	let body: unknown;
 	try {
 		body = await readJsonBody(request, 16 * 1024);
@@ -40,6 +43,8 @@ export async function POST(request: Request) {
 	// A passwordless account has no usable password; it still takes the same
 	// generic error so the response cannot be used to enumerate accounts.
 	if (!user || !verifyPassword(parsed.data.password, user.passwordHash)) {
+		// Only for an account that exists, and never with what was typed.
+		if (user) await recordActivity(env, { type: "auth.wrong_password", targetUserId: user.id, request });
 		return authError("invalid_credentials", 401);
 	}
 	if (user.disabled || user.deletedAt) return authError("account_disabled", 403);

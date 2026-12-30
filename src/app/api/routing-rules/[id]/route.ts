@@ -13,6 +13,7 @@ import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
 import { authorizeSecurityChange } from "@/lib/auth/webauthn/authorize";
 import { authError } from "@/lib/http/auth-error";
 import { forwardTargetChanged, isExternalForwardTarget } from "@/lib/routing/forward-proof";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function PATCH(request: Request, { params }: RoutingRuleRouteParams) {
 	const { id } = await params;
@@ -57,6 +58,7 @@ export async function PATCH(request: Request, { params }: RoutingRuleRouteParams
 			priority: parsed.data.priority,
 		})
 		.where(eq(routingRules.id, id));
+	await recordActivity(env, { type: "routing_rule.changed", actorUserId: user.id, mailboxId: rule.mailboxId, metadata: { ruleId: id }, request });
 
 	return NextResponse.json({ ok: true });
 }
@@ -76,6 +78,7 @@ export async function DELETE(request: Request, { params }: RoutingRuleRouteParam
 	}
 
 	await db.delete(routingRules).where(eq(routingRules.id, id));
+	await recordActivity(env, { type: "routing_rule.deleted", actorUserId: user.id, mailboxId: rule.mailboxId, metadata: { ruleId: id }, request });
 
 	return NextResponse.json({ ok: true });
 }

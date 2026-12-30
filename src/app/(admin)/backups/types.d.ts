@@ -27,6 +27,8 @@ export type BackupItem = {
 };
 
 export type BackupsResponse = {
+	/** Apps with data that can be left out; required ones are always backed up. */
+	sections: { id: string; name: string; required: boolean }[];
 	settings: BackupSettings;
 	backups: BackupItem[];
 	configuration: {

@@ -11,6 +11,7 @@ import { importMessagesToMailbox } from "@/lib/import/service";
 import { getMailboxAccessLevel } from "@/lib/mailboxes/access";
 import { resolveUploadedRequest } from "@/lib/uploads/direct";
 import { MAX_IMPORT_REQUEST_SIZE, parseImportForm } from "./utils";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function POST(request: Request) {
 	const env = getEnv();
@@ -50,6 +51,7 @@ export async function POST(request: Request) {
 			destination: input.destination,
 			messages: input.messages,
 		});
+		await recordActivity(env, { type: "import.started", actorUserId: user.id, mailboxId: access.mailbox.id, metadata: { kind: "file", count: input.messages.length }, request });
 		return NextResponse.json({ ...result, ...(input.truncated ? { truncated: input.truncated } : {}) });
 	}
 

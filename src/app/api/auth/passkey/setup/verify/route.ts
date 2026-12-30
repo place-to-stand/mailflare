@@ -1,5 +1,6 @@
 import { and, eq, ne } from "drizzle-orm";
 import { getEnv } from "@/lib/cloudflare";
+import { recordActivity } from "@/lib/activity/record";
 import { getDb } from "@/db";
 import { mfaRecoveryCodes, passkeyCredentials, users } from "@/db/schema";
 import { readJsonBody } from "@/lib/http/request";
@@ -136,6 +137,8 @@ export async function POST(request: Request) {
 		}
 		if (grant.kind !== "setup") {
 			await deleteUserSessions(env, user.id);
+			// Recovery removes the old second step along with the old password.
+			if (user.totpEnabled || user.requireSecondFactor) await recordActivity(env, { type: "security.two_factor_off", actorUserId: user.id, metadata: { kind: "recovery" }, request });
 		}
 		const response = await completeLogin(env, request, user.id, {
 			activity: "auth.passkey_verified",

@@ -17,8 +17,11 @@ for (const key of ["window", "document", "HTMLElement", "Element", "Node", "Even
 globalThis.IS_REACT_ACT_ENVIRONMENT = true;
 
 const mock = new Map([
+  ["next/link", `import React from "react";
+export default function Link({children, prefetch, ...props}) { return React.createElement("a", props, children); }`],
   ["next/navigation", `
 export function useRouter() { return { push() {}, replace() {} }; }
+export function usePathname() { return "/"; }
 `],
   ["@/components/language-provider", `
 export function useLanguage() { return { t(key) { return key; } }; }
@@ -33,9 +36,11 @@ export function useCompose() { return { showNotice() {}, openComposer() {} }; }
 export const AUTH_SESSION_CHANGED_EVENT = "auth-session-changed";
 export function authFetch(...args) { return globalThis.__reviewTestFetch(...args); }
 export function getAuthHeaders(headers) { return new Headers(headers); }
+export function getClientSessionToken() { return ""; }
 `],
   ["@/lib/messages/detail-cache", `
 export function clearMessageDetailCache() {}
+export function patchCachedMessage() {}
 `],
   ["@/components/compose/utils", `
 export async function fetchDraft() { return globalThis.__reviewTestDraft(); }
@@ -78,9 +83,16 @@ const genericUI = `
 import React from "react";
 export function Button({children, size, variant, pill, ...props}) {return React.createElement("button",props,children);}
 export const Input = React.forwardRef(function Input({size,variant,containerClassName,...props},ref){return React.createElement("input",{...props,ref});});
+export function Switch(){return null;}
+export function Card({children}){return React.createElement("div",null,children);}
+export function CardContent({children}){return React.createElement("div",null,children);}
+export function CardDescription({children}){return React.createElement("div",null,children);}
+export function CardHeader({children}){return React.createElement("div",null,children);}
+export function CardTitle({children}){return React.createElement("div",null,children);}
 export function Label({children,...props}){return React.createElement("label",props,children);}
 export function Select({children,containerClassName,...props}){return React.createElement("select",props,children);}
 export function Tooltip({children}){return children;}
+export async function confirmDestructive(){return false;}
 `;
 
 await build({

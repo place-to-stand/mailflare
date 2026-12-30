@@ -10,7 +10,7 @@ Run Mailflare as one container on your own server instead of Cloudflare Workers.
 ## Quick start
 
 ```bash
-git clone https://github.com/hieunc229/mailflare && cd mailflare
+git clone https://github.com/coworkinc/mailflare && cd mailflare
 cp .env.docker.example .env.docker
 ```
 
@@ -47,7 +47,9 @@ SMTP_URL=smtps://user:pass@smtp.example.com:465
 
 ## Prebuilt image (no build)
 
-Every push to `main` publishes `ghcr.io/hieunc229/mailflare` for `linux/amd64` and `linux/arm64`. You need only `docker-compose.image.yml` and `.env.docker`:
+> **The image has a new address: `ghcr.io/coworkinc/mailflare`.** If your `docker-compose.image.yml` names `ghcr.io/hieunc229/mailflare`, change its `image:` line, then run `docker compose -f docker-compose.image.yml pull && docker compose -f docker-compose.image.yml up -d`. Your data stays. The old address gets no new images.
+
+Each published release publishes `ghcr.io/coworkinc/mailflare` for `linux/amd64` and `linux/arm64`. You need only `docker-compose.image.yml` and `.env.docker`:
 
 ```bash
 docker compose -f docker-compose.image.yml up -d
@@ -55,8 +57,8 @@ docker compose -f docker-compose.image.yml up -d
 
 | Tag | Meaning |
 | --- | --- |
-| `latest` | Newest build of `main` |
-| A version number, such as `0.5.5` | Newest build of `main` with that `package.json` version; it moves while the version stays the same |
+| `latest` | Newest published release (prereleases excluded) |
+| A version number, such as `0.5.5` | The release with that `package.json` version |
 | `sha-abc1234` | One commit; never moves. Pin it to hold or roll back a version |
 
 The prebuilt image has no Turnstile (bot protection), because its site key is set at build time. To use it, set `TURNSTILE_SECRET_KEY` and build from source:
@@ -66,6 +68,10 @@ docker build --build-arg NEXT_PUBLIC_TURNSTILE_SITE_KEY=<key> .
 ```
 
 With Compose, set the same build arg under `build:` in `docker-compose.yml`.
+
+### Plugins from their own repositories
+
+Plugins live in their own repositories: `docker build` downloads the official ones and any other listed in `mailflare.config.json` (tag `v<version>`) and installs them in the image. The prebuilt image has only the official plugins. See [Releasing a plugin](releasing-a-plugin.md#docker). To build without reaching GitHub, pass `--build-arg MAILFLARE_PLUGIN_REPOSITORY_BASE=<mirror>`.
 
 ## Receiving mail
 
@@ -176,7 +182,8 @@ Migrations run at startup. If one fails, the container exits; see the logs. To r
 | `SQLITE_SYNCHRONOUS` | unset | SQLite sync mode, `NORMAL` or `OFF`. |
 | `SQLITE_TEMP_STORE` | unset | Set to `memory` to keep SQLite temporary data in memory. |
 | `B2_KEY_ID`, `B2_APPLICATION_KEY`, `B2_BUCKET`, `B2_ENDPOINT` | unset | Backblaze B2 for files (all four), instead of `/data/blobs` ([storage](deployment.md#object-storage-r2-backblaze-b2-or-aws-s3)) |
-| `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` | unset | AWS S3 for files; keys fall back to `AWS_*`. B2 wins if both are set. |
+| `COWORKINC_S3_BUCKET`, `COWORKINC_S3_REGION`, `COWORKINC_S3_ACCESS_KEY_ID`, `COWORKINC_S3_SECRET_ACCESS_KEY` | unset | S3 storage for files; AWS unless `COWORKINC_S3_PROVIDER` says otherwise (keys then fall back to `AWS_*`). B2 wins if both are set. |
+| `COWORKINC_S3_PROVIDER`, `COWORKINC_S3_ENDPOINT` | `aws`, unset | `backblaze`, `wasabi`, `digitalocean` or `custom` (needs the endpoint) ([storage](deployment.md#object-storage-r2-backblaze-b2-or-aws-s3)) |
 
 ### Mail
 
@@ -197,6 +204,18 @@ Migrations run at startup. If one fails, the container exits; see the logs. To r
 | `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_REGION` | unset | Amazon SES; overrides saved credentials |
 | `INBOUND_WEBHOOK_SECRET` | unset | Enables `/api/inbound` for the relay |
 | `INBOUND_REQUIRE_SIGNED_HEADERS` | unset | `1` refuses old relays that do not sign headers with a timestamp (their requests can be replayed). Redeploy the relay first. |
+
+### Sign-in
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `COWORKINC_OIDC_ISSUER` | unset | OpenID Connect issuer URL, such as `https://tenant.auth0.com` (`https`, or `http` on `localhost`, `127.0.0.1` or `[::1]`; a bare host gets `https://`). Unset turns single sign-on off; a half-set or malformed configuration also turns it off, with a warning in the log. |
+| `COWORKINC_OIDC_CLIENT_ID`, `COWORKINC_OIDC_CLIENT_SECRET` | unset | Credentials of the client registered at the provider (both required) |
+| `COWORKINC_OIDC_LABEL` | `SSO` | Text on the sign-in button (at most 40 characters) |
+| `COWORKINC_OIDC_REQUIRED_CLAIMS` | unset | JSON object of claims an ID token must carry with exactly these values, such as `{"idp":"github"}` |
+| `COWORKINC_PASSWORD_LOGIN` | unset | `off` refuses password sign-in, step-up by password, password change and reset; passkeys and single sign-on still work. Keep a passkey first. |
+
+Setup steps are in [single sign-on](single-sign-on.md). `APP_URL` must be set for single sign-on: the redirect URI to register at the provider is `<APP_URL>/api/auth/oidc/callback`.
 
 ### Notifications and AI
 

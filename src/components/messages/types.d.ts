@@ -16,6 +16,8 @@ export type MessageFolderConfig = {
 	/** When set, the list is the inbox filtered to conversations carrying this label. */
 	labelId?: string;
 	icon: LucideIcon;
+	/** Colour of the icon beside the title; labels only. */
+	iconColor?: string;
 	headerIcons?: LucideIcon[];
 	badgeVariant?: "default" | "secondary" | "outline";
 	showRowBadge?: boolean;
@@ -29,7 +31,8 @@ export type MessageListRowProps = {
 	opening?: boolean;
 	compact?: boolean;
 	currentAccountName?: string;
-	onSelectedChange: (messageId: string, selected: boolean) => void;
+	/** `range` also applies to every row back to the last one clicked (shift-click). */
+	onSelectedChange: (messageId: string, selected: boolean, range?: boolean) => void;
 	onMessageAction: (messageId: string, action: RowMessageAction) => Promise<void>;
 	onOpening?: (messageId: string) => void;
 	onSnoozeChange?: (messageId: string, snoozed: boolean) => void;

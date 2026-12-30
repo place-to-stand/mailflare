@@ -15,6 +15,7 @@ import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
 import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
 import { authorizeSecurityChange } from "@/lib/auth/webauthn/authorize";
 import { authError } from "@/lib/http/auth-error";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function GET(request: Request) {
 	const env = getEnv();
@@ -92,6 +93,8 @@ export async function POST(request: Request) {
 		enabled: true,
 		maxAttempts: parsed.data.maxAttempts,
 	});
+
+	await recordActivity(env, { type: "webhook.created", actorUserId: user.id, metadata: { name: parsed.data.description?.trim() || id }, request });
 
 	// The signing secret is shown once, at creation time, and never returned again.
 	return NextResponse.json({ id, url: parsed.data.url, secret, events: parsed.data.events });

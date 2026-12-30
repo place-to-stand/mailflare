@@ -1,3 +1,4 @@
+import { recordActivity } from "@/lib/activity/record";
 import { and, desc, eq, gt, gte, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { generateText } from "ai";
 import { getDb } from "@/db";
@@ -106,6 +107,7 @@ export async function processAgentDraftJob(env: CloudflareEnv, jobId: string) {
 		}
 		const result = await runEmailTool({ env, user: reviewer, mailboxId: job.mailboxId, origin: "auto" }, "draft_reply", { emailId: source.id, body, replyAll: false }) as { draftId: string };
 		await db.update(agentJobs).set({ status: "completed", draftId: result.draftId, leaseUntil: null }).where(eq(agentJobs.id, jobId));
+		await recordActivity(env, { type: "ai.agent_run", targetUserId: reviewer.id, mailboxId: job.mailboxId, metadata: { kind: "auto_draft" } });
 		await notifyUsersOfNewMessage(env, [reviewer.id], { type: "agent_draft", mailboxId: job.mailboxId, draftId: result.draftId });
 	} catch (error) {
 		const attempts = job.attempts + 1;

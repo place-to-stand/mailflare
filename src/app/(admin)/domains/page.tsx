@@ -1,8 +1,7 @@
 "use client";
 
-import { mobilePrimaryActionClass } from "@/components/page-header-utils";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { useLanguage } from "@/components/language-provider";
 import { Button } from "@/components/ui/button";
 import { alertDialog, confirmDestructive } from "@/components/ui/confirm-dialog";
@@ -20,21 +19,25 @@ import { Switch } from "@/components/ui/switch";
 import { List } from "@/components/ui/list";
 import { CheckCircle2, LoaderCircle, Plus } from "@/components/icons";
 import { authFetch } from "@/lib/auth/client";
-import type { DnsAuthRecord, DnsStatusSummary, Domain, DomainDnsCache, DomainDnsView, DomainPreflight, ReceivingProvider, SendingProvider, LoginEmailOffer, SetPrimaryOffer, SetPrimaryPreview, DomainPlatform } from "./types";
+import type { Domain, DomainPreflight, ReceivingProvider, SendingProvider, LoginEmailOffer, SetPrimaryOffer, SetPrimaryPreview } from "./types";
 import { canReceiveByDefault, canSendByDefault, defaultPlatform, defaultReceivingCopy, defaultReceivingHint, defaultSendingCopy, defaultSendingHint, sendsThroughCloudflare } from "./platform-utils";
 import DomainItemCard from "./DomainItemCard";
+import { useDomainList } from "./use-domain-list";
 import SetPrimaryDialog from "./SetPrimaryDialog";
 import RemoveDomainDialog from "./RemoveDomainDialog";
 import type { MailboxRemovalChoice } from "@/lib/domains/deletion-types";
 import { SectionRowSkeleton } from "@/components/page-skeletons";
 import { checkDomain } from "./utils";
-import { confirmMxReplacement, createDomain, isMxConflictError, requestJson } from "./api";
+import { createDomain, isMxConflictError, requestJson } from "./api";
 import { StepUpDialog } from "@/components/settings/step-up-dialog";
 import { useSecurityStatus } from "@/components/settings/security-status-store";
 import { Select } from "@/components/ui/select";
+import { pluginProviders, useMailProviders } from "./use-mail-providers";
+import { PageHeader } from "@/design-system";
 
 export default function DomainsPage() {
   const { t } = useLanguage();
+  const mailProviders = useMailProviders();
   const qc = useQueryClient();
   const [hostname, setHostname] = useState("");
   const [domainCheck, setDomainCheck] = useState<DomainPreflight | null>(null);
@@ -44,26 +47,7 @@ export default function DomainsPage() {
   const [receivingProvider, setReceivingProvider] = useState<ReceivingProvider>("cloudflare");
   const [domainCheckError, setDomainCheckError] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [setupRecord, setSetupRecord] = useState<DnsAuthRecord | null>(null);
-  const [setupMessage, setSetupMessage] = useState<string | null>(null);
-  const [expandedDomainId, setExpandedDomainId] = useState<string | null>(null);
-  const expandedIdRef = useRef<string | null>(null);
-  const [dnsLoading, setDnsLoading] = useState(false);
-  const [dnsError, setDnsError] = useState<string | null>(null);
-  const [dnsViews, setDnsViews] = useState<DomainDnsCache>({});
-
-  const { data, isLoading } = useQuery({
-    queryKey: ["domains"],
-    queryFn: async () => {
-      const res = await authFetch("/api/domains?includeDns=true");
-      return (await res.json()) as {
-        domains: Domain[];
-        dns: Record<string, DnsStatusSummary>;
-        canSetPrimary?: boolean;
-        platform?: DomainPlatform;
-      };
-    },
-  });
+  const { data, isLoading } = useDomainList();
   const platform = data?.platform ?? defaultPlatform;
   const managesDns = platform.managesDns;
   // The default choice is dropped where nothing can serve it.
@@ -146,131 +130,6 @@ export default function DomainsPage() {
     onError: (error) => void alertDialog(error.message),
   });
 
-  // Bumped after an explicit recheck so the open provider setup loads again.
-  const [recheckVersions, setRecheckVersions] = useState<Record<string, number>>({});
-  const loadDns = async (id: string, recheck = false, providers = false) => {
-    const res = await authFetch(`/api/domains/${id}/dns${recheck ? "?recheck=true" : ""}${providers ? "&providers=recheck" : ""}`);
-    const json = (await res.json()) as {
-      domain?: Domain;
-      dns?: DomainDnsView;
-      error?: string;
-    };
-    if (!res.ok || !json.domain || !json.dns) {
-      throw new Error(json.error ?? t("domains.dnsLoadFailed"));
-    }
-    const loadedView = { domain: json.domain, dns: json.dns };
-    setDnsViews((current) => ({ ...current, [id]: loadedView }));
-    if (expandedIdRef.current === id) setSetupMessage(null);
-  };
-
-  const toggleDns = async (id: string) => {
-    if (expandedDomainId === id) {
-      expandedIdRef.current = null;
-      setExpandedDomainId(null);
-      setSetupMessage(null);
-      setDnsLoading(false);
-      setDnsError(null);
-      return;
-    }
-    // Expand immediately and show a skeleton while the audit is fetched, rather
-    // than leaving the card unchanged until the request resolves.
-    expandedIdRef.current = id;
-    setExpandedDomainId(id);
-    setSetupMessage(null);
-    setDnsError(null);
-    if (dnsViews[id]) {
-      setDnsLoading(false);
-      return;
-    }
-    setDnsLoading(true);
-    try {
-      await loadDns(id);
-    } catch (error) {
-      if (expandedIdRef.current === id) {
-        setDnsError(error instanceof Error ? error.message : t("domains.dnsLoadFailed"));
-      }
-    } finally {
-      if (expandedIdRef.current === id) setDnsLoading(false);
-    }
-  };
-
-  const [sendingBusy, setSendingBusy] = useState(false);
-  const [sendingMessage, setSendingMessage] = useState<string | null>(null);
-
-  const changeSendingProvider = async (provider: SendingProvider) => {
-    if (!expandedDomainId) return;
-    const id = expandedDomainId;
-    setSendingBusy(true);
-    setSendingMessage(null);
-    try {
-      const put = async (replaceMx: boolean) => {
-        const res = await authFetch(`/api/domains/${id}/sending`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ provider, replaceMx }),
-        });
-        return { res, json: (await res.json()) as { warning?: string; error?: string; code?: string; records?: { content: string; priority: number }[] } };
-      };
-      let { res, json } = await put(false);
-      // Cloudflare sending refuses while another service's MX records exist.
-      if (await confirmMxReplacement(res, json)) ({ res, json } = await put(true));
-      if (!res.ok) throw new Error(json.error ?? t("domains.sendingChangeFailed"));
-      if (json.warning) setSendingMessage(json.warning);
-      await loadDns(id, true);
-      qc.invalidateQueries({ queryKey: ["domains"] });
-    } catch (error) {
-      setSendingMessage(error instanceof Error ? error.message : t("domains.sendingChangeFailed"));
-    } finally {
-      setSendingBusy(false);
-    }
-  };
-
-  const [receivingBusy, setReceivingBusy] = useState(false);
-  const [receivingMessage, setReceivingMessage] = useState<string | null>(null);
-
-  const changeReceivingProvider = async (provider: ReceivingProvider) => {
-    if (!expandedDomainId) return;
-    const id = expandedDomainId;
-    setReceivingBusy(true);
-    setReceivingMessage(null);
-    try {
-      const res = await authFetch(`/api/domains/${id}/receiving`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider }),
-      });
-      const json = (await res.json()) as { error?: string };
-      if (!res.ok) throw new Error(json.error ?? t("domains.receivingChangeFailed"));
-      await loadDns(id, true);
-      qc.invalidateQueries({ queryKey: ["domains"] });
-    } catch (error) {
-      setReceivingMessage(error instanceof Error ? error.message : t("domains.receivingChangeFailed"));
-    } finally {
-      setReceivingBusy(false);
-    }
-  };
-
-  const refreshExpandedDns = async () => {
-    if (!expandedDomainId) return;
-    try {
-      await loadDns(expandedDomainId, true);
-    } catch (error) {
-      setSetupMessage(error instanceof Error ? error.message : t("domains.dnsLoadFailed"));
-    }
-    qc.invalidateQueries({ queryKey: ["domains"] });
-  };
-
-  const recheck = useMutation({
-    mutationFn: (id: string) => loadDns(id, true, true),
-    onSuccess: (_, id) => {
-      setRecheckVersions((current) => ({ ...current, [id]: (current[id] ?? 0) + 1 }));
-      qc.invalidateQueries({ queryKey: ["domains"] });
-      qc.invalidateQueries({ queryKey: ["receiving-status", id] });
-      qc.invalidateQueries({ queryKey: ["sending-status", id] });
-    },
-    onError: (error) => void alertDialog(error.message),
-  });
-
   const { status: securityStatus } = useSecurityStatus();
   // The login email offered after a primary domain change, waiting for the admin to prove it is them.
   const [loginChange, setLoginChange] = useState<LoginEmailOffer | null>(null);
@@ -316,48 +175,6 @@ export default function DomainsPage() {
     window.location.reload();
   };
 
-  const setupDns = async (record: DnsAuthRecord) => {
-    if (!expandedDomainId) return;
-    const dnsView = dnsViews[expandedDomainId];
-    if (!dnsView) return;
-    setSetupRecord(record);
-    setSetupMessage(null);
-    try {
-      const post = async (replaceMx: boolean) => {
-        const res = await authFetch(`/api/domains/${dnsView.domain.id}/dns/setup`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ record, replaceMx }),
-        });
-        return {
-          res,
-          json: (await res.json()) as {
-            domain?: Domain;
-            dns?: DomainDnsView;
-            error?: string;
-            code?: string;
-            records?: { content: string; priority: number }[];
-          },
-        };
-      };
-      let { res, json } = await post(false);
-      if (await confirmMxReplacement(res, json)) ({ res, json } = await post(true));
-      if (!res.ok) throw new Error(json.error ?? t("domains.dnsSetupFailed"));
-      if (json.domain && json.dns) {
-        const updatedView = { domain: json.domain, dns: json.dns };
-        setDnsViews((current) => ({
-          ...current,
-          [dnsView.domain.id]: { ...updatedView, dns: { ...updatedView.dns, setup: current[dnsView.domain.id]?.dns.setup } },
-        }));
-      } else await loadDns(dnsView.domain.id, true);
-      qc.invalidateQueries({ queryKey: ["domains"] });
-    } catch (error) {
-      setSetupMessage(error instanceof Error ? error.message : t("domains.dnsSetupFailed"));
-    } finally {
-      setSetupRecord(null);
-    }
-  };
-
   const inspectDomain = async () => {
     const normalized = hostname.toLowerCase().trim();
     if (!managesDns || skipDns || normalized.length < 3 || domainCheck?.hostname === normalized) return;
@@ -377,20 +194,9 @@ export default function DomainsPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-medium">{t("domains.title")}</h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            {platform.runtime === "vercel" && !managesDns
-              ? t("domains.addDescriptionServer")
-              : managesDns
-                ? t("domains.descriptionManaged")
-                : t("domains.descriptionManual")}
-          </p>
-        </div>
-        <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <PageHeader title={t("domains.title")} description={t("domains.pageDescription")} primaryAction={<><Dialog open={createOpen} onOpenChange={setCreateOpen}>
           <DialogTrigger asChild>
-            <Button className={mobilePrimaryActionClass}>
+            <Button>
               <Plus className="h-4 w-4" />
               {t("domains.new")}
             </Button>
@@ -459,6 +265,7 @@ export default function DomainsPage() {
                   )}
                   <option value="resend">Resend</option>
                   <option value="ses">Amazon SES</option>
+                  {pluginProviders(mailProviders, "receiving").map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
                   <option value="none">{t("domains.notSelected")}</option>
                 </Select>
               </div>
@@ -488,6 +295,7 @@ export default function DomainsPage() {
                   )}
                   <option value="resend">Resend</option>
                   <option value="ses">Amazon SES</option>
+                  {pluginProviders(mailProviders, "sending").map((provider) => <option key={provider.id} value={provider.id}>{provider.name}</option>)}
                   <option value="none">{t("domains.notSelected")}</option>
                 </Select>
               </div>
@@ -532,8 +340,7 @@ export default function DomainsPage() {
               </Button>
             </div>
           </DialogContent>
-        </Dialog>
-      </div>
+        </Dialog></>} />
       <section className="space-y-3">
         {/* <div className="flex items-center justify-between">
 					<span className="text-sm text-neutral-500">{(data?.domains ?? []).length} total</span>
@@ -547,42 +354,20 @@ export default function DomainsPage() {
           </p>
         )}
         <List>
-          {(data?.domains ?? []).map((d) => {
-            const dns = data?.dns?.[d.id];
-            return (
-              <DomainItemCard
-                key={d.id}
-                platform={platform}
-                dns={dns}
-                dnsDetails={dnsViews[d.id]?.dns}
-                onSendingProviderChange={changeSendingProvider}
-                sendingProviderBusy={sendingBusy}
-                sendingProviderMessage={expandedDomainId === d.id ? sendingMessage : null}
-                onReceivingProviderChange={changeReceivingProvider}
-                receivingProviderBusy={receivingBusy}
-                receivingProviderMessage={expandedDomainId === d.id ? receivingMessage : null}
-                onDnsChanged={refreshExpandedDns}
-                dnsLoading={expandedDomainId === d.id && dnsLoading}
-                dnsError={expandedDomainId === d.id ? dnsError : null}
-                expanded={expandedDomainId === d.id}
-                onToggleDns={toggleDns}
-                onRecheckDns={recheck.mutate}
-                onRecheckAll={(id) => recheck.mutateAsync(id)}
-                recheckVersion={recheckVersions[d.id] ?? 0}
-                rechecking={recheck.isPending && recheck.variables === d.id}
-                canSetPrimary={data?.canSetPrimary}
-                onSetPrimary={previewPrimary.mutate}
-                settingPrimary={previewPrimary.isPending || makePrimary.isPending}
-                onSetup={setupDns}
-                setupRecord={setupRecord}
-                setupMessage={setupMessage}
-                item={d}
-                removing={remove.isPending || keep.isPending}
-                onRemove={setRemoveTarget}
-                onKeep={keep.mutate}
-              />
-            );
-          })}
+          {(data?.domains ?? []).map((d) => (
+            <DomainItemCard
+              key={d.id}
+              platform={platform}
+              dns={data?.dns?.[d.id]}
+              item={d}
+              canSetPrimary={data?.canSetPrimary}
+              onSetPrimary={previewPrimary.mutate}
+              settingPrimary={previewPrimary.isPending || makePrimary.isPending}
+              removing={remove.isPending || keep.isPending}
+              onRemove={setRemoveTarget}
+              onKeep={keep.mutate}
+            />
+          ))}
         </List>
       </section>
       {removeTarget && (

@@ -1,3 +1,4 @@
+import { recordActivity } from "@/lib/activity/record";
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/cloudflare";
 import { authorizeDomainAdmin } from "@/lib/deliverability/access";
@@ -16,6 +17,7 @@ export async function PUT(request: Request, { params }: Params) {
 	try {
 		const result = await updateTlsRpt(env, access.domain, body);
 		if (result.kind === "error") return NextResponse.json({ error: result.message, code: result.code }, { status: result.status });
+		if (result.kind === "ok") await recordActivity(env, { type: "workspace.security_changed", actorUserId: access.user.id, metadata: { names: ["tlsReports"] }, request });
 		return NextResponse.json(result);
 	} catch (error) {
 		return migrationRequired(error);

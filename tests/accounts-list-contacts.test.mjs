@@ -12,6 +12,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const outDir = mkdtempSync(join(root, "tests", ".tmp-accounts-list-"));
 after(() => rmSync(outDir, { recursive: true, force: true }));
 const mocks = {
+	"@/lib/activity/record": "export const recordActivity = async () => {}; export const recordActivities = async () => {}; export const isActivityOn = async () => {}; export const recordAccessDenied = async () => {}; export const markForwardDraft = async () => {}; export const recordForwardSent = async () => {}; export const recordEditSession = async () => {};",
 	"next/server": "export const NextResponse = { json: (body, init) => Response.json(body, init) }",
 	"drizzle-orm": "export const eq=()=>0,and=()=>0,desc=()=>0,inArray=()=>0;",
 	"@/db/schema": "const c=new Proxy({}, {get:(_,k)=>String(k)});export const users=c,domains=c,mailboxes=c;",

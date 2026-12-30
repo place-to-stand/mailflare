@@ -1,25 +1,44 @@
-import type { BackupTableGroupId, DatabaseBackupTable } from "./types";
+import catalogJson from "@/plugins/catalog.json";
+import type { PluginCatalog } from "@/lib/plugins/list-types";
+import type { BackupSection, BackupTableGroupId } from "./types";
+import { listBackupTables } from "./tables";
 
-export const BACKUP_TABLE_GROUPS: { id: BackupTableGroupId; label: string; tables: DatabaseBackupTable[] }[] = [
-	{ id: "accounts", label: "Accounts and mailboxes", tables: ["users", "user_compose_preferences", "domains", "primary_domain", "domain_tracking_hosts", "email_suppressions", "domain_deliverability", "mailboxes", "mailbox_access", "mailbox_aliases", "contacts", "contact_details", "dav_collections", "dav_cards", "api_keys", "mcp_key_mailboxes", "sessions", "password_reset_tokens", "mfa_recovery_codes", "login_challenges", "passkey_credentials"] },
-	{ id: "mail", label: "Mail and related data", tables: ["folders", "conversation_labels", "mailbox_promotion_settings", "mailbox_sender_preferences", "messages", "message_attachments", "shared_attachment_links", "outbound_jobs", "message_tracking", "message_opens", "follow_ups", "conversation_notes", "email_templates", "calendar_events", "dav_calendar_objects", "calendar_event_overrides", "calendar_occurrence_responses", "calendar_invite_tombstones", "booking_events", "booking_confirmation_templates", "auto_reply_deliveries", "spam_token_stats", "spam_reputation", "spam_feedback"] },
-	{ id: "automation", label: "Routing and webhooks", tables: ["routing_rules", "webhooks", "webhook_deliveries"] },
-	{ id: "assistant", label: "Assistant and AI usage", tables: ["mailbox_agent_settings", "agent_conversations", "agent_chat_messages", "mcp_credentials", "agent_jobs", "agent_draft_metadata", "agent_send_approvals", "ai_usage"] },
-	{ id: "drive", label: "Drive uploads and shares", tables: ["drive_items", "drive_upload_parts", "drive_shares"] },
-	{ id: "system", label: "App settings and history", tables: ["audit_logs", "backup_settings", "backups", "app_settings", "deliverability_reports", "dmarc_daily_stats", "tls_daily_stats", "deliverability_alerts", "license_settings"] },
-];
+const catalog = catalogJson as unknown as PluginCatalog;
 
-export function getSelectedBackupTables(excludedGroups: BackupTableGroupId[]): Set<DatabaseBackupTable> {
-	const excluded = new Set(excludedGroups);
-	return new Set(BACKUP_TABLE_GROUPS.filter((group) => !excluded.has(group.id)).flatMap((group) => group.tables));
+/** Every table Mailflare itself owns. Always backed up. */
+export const SYSTEM_SECTION = "system";
+/** Tables no plugin in this build claims (an app that was removed or is not in the build). */
+export const OTHER_SECTION = "other";
+
+/** Group ids saved by older versions, and the sections that replace them. Ids not listed here are now always included. */
+const LEGACY_GROUPS: Record<string, string[]> = { accounts: [], mail: ["app-calendar", "app-booking"], automation: [], assistant: [], drive: ["app-drive"] };
+
+/** One section per plugin that owns tables. Email cannot be left out: other data points at its mailboxes. */
+export function listAppSections(): BackupSection[] {
+	const backed = new Set(listBackupTables());
+	return catalog.available.flatMap((plugin) => {
+		const tables = (plugin.tables ?? []).filter((table) => backed.has(table));
+		return tables.length ? [{ id: plugin.id, name: plugin.name, tables, required: tables.includes("mailboxes") }] : [];
+	});
+}
+
+/** The known tables a backup leaves out for these excluded sections. */
+export function getExcludedBackupTables(excluded: BackupTableGroupId[]): Set<string> {
+	const skipped = new Set(excluded);
+	return new Set(listAppSections().filter((section) => !section.required && skipped.has(section.id)).flatMap((section) => section.tables));
+}
+
+/** Cleans a saved or submitted exclusion list, translating ids of older versions. */
+export function normalizeExcludedSections(ids: unknown[]): BackupTableGroupId[] {
+	const required = new Set([SYSTEM_SECTION, ...listAppSections().filter((section) => section.required).map((section) => section.id)]);
+	const known = ids.flatMap((id) => (typeof id === "string" && /^[a-z0-9-]{1,100}$/.test(id) ? (LEGACY_GROUPS[id] ?? [id]) : []));
+	return [...new Set(known)].filter((id) => !required.has(id));
 }
 
 export function parseExcludedBackupTableGroups(value: string): BackupTableGroupId[] {
 	try {
 		const parsed: unknown = JSON.parse(value);
-		if (!Array.isArray(parsed)) return [];
-		const known = new Set(BACKUP_TABLE_GROUPS.map((group) => group.id));
-		return parsed.filter((group): group is BackupTableGroupId => typeof group === "string" && known.has(group as BackupTableGroupId));
+		return Array.isArray(parsed) ? normalizeExcludedSections(parsed) : [];
 	} catch {
 		return [];
 	}

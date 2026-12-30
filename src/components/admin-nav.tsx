@@ -1,19 +1,16 @@
 "use client";
 
 import {
-  DatabaseBackup,
+  Database,
+  Home,
+  Sparkles,
   Globe2,
   Activity,
-  Mail,
   Settings,
   Palette,
   Users,
-  Route,
-  Webhook,
   KeyRound,
-  Bot,
-  ShieldCheck,
-  ShieldAlert,
+  Puzzle,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
 import { matchesAdminSearch } from "./admin-search-utils";
@@ -21,6 +18,12 @@ import { useLanguage } from "./language-provider";
 import type { TranslationKey } from "@/lib/i18n/types";
 import type { NavLink } from "./components-nav-types";
 import { useCurrentUser } from "@/hooks/use-current-user";
+import { maySee, useAppSettings, useGeneralSettingsApps } from "@/plugins/use-app-settings";
+import { builtApps } from "@/plugins/generated-apps";
+import { AdminAppNavItem } from "./admin-app-nav";
+import type { AdminAppNavItemProps } from "./admin-app-nav-types";
+import { adminAppItems } from "./admin-app-nav-utils";
+import { useAdminPluginPages } from "@/plugins/plugin-slot";
 import { NavItem } from "./components-nav";
 import { NavSectionHeader, useSectionOpen } from "./nav-section-header";
 import { SidebarFooter } from "./sidebar-footer";
@@ -38,45 +41,32 @@ type AdminNavLink = {
 };
 
 // `id` names a section for its remembered open/closed state; it is not shown.
-const sections: { id?: string; labelKey?: TranslationKey; links: AdminNavLink[] }[] = [
-  {
-    // label: "Overview",
-    links: [{ href: "/admin", labelKey: "admin.nav.overview", icon: Settings }],
-  },
-  {
-    id: "Email",
-    labelKey: "admin.nav.email",
-    links: [
-      { href: "/mailboxes", labelKey: "admin.nav.mailboxes", icon: Mail },
-      { href: "/domains", labelKey: "admin.nav.domains", icon: Globe2, permission: "domains" },
-      { href: "/deliverability", labelKey: "admin.nav.deliverability", icon: ShieldAlert, permission: "domains" },
-      { href: "/routing", labelKey: "admin.nav.routing", icon: Route, permission: "domains" },
-      { href: "/webhooks", labelKey: "admin.nav.webhooks", icon: Webhook, permission: "primary" },
-      { href: "/spam-filter", labelKey: "admin.nav.spamFilter", icon: ShieldCheck, permission: "primary" },
-    ],
-  },
-  {
-    id: "Administration",
-    labelKey: "admin.nav.administration",
-    links: [
-      { href: "/general", labelKey: "admin.nav.general", icon: Settings, permission: "primary" },
-      { href: "/accounts", labelKey: "admin.nav.accounts", icon: Users },
-      { href: "/agent", labelKey: "admin.nav.agent", icon: Bot, permission: "primary" },
-      { href: "/api-keys", labelKey: "admin.nav.apiKeys", icon: KeyRound, permission: "primary" },
-      { href: "/activity", labelKey: "admin.nav.activity", icon: Activity, permission: "primary" },
-      { href: "/backups", labelKey: "admin.nav.backups", icon: DatabaseBackup, permission: "primary" },
-    ],
-  },
-  {
-    id: "Product",
-    labelKey: "admin.nav.product",
-    links: [
-      { href: "/branding", labelKey: "admin.nav.branding", icon: Palette, permission: "primary" },
-    ],
-  },
-];
+type AdminSectionLinks = { id?: string; labelKey?: TranslationKey; links: AdminNavLink[] };
 
-function AdminSection({ id, label, links, showDivider, minimal, searching }: { id?: string; label?: string; links: NavLink[]; showDivider: boolean; minimal: boolean; searching: boolean }) {
+const coreSection: AdminSectionLinks = {
+  // label: "Overview",
+  links: [
+    { href: "/admin", labelKey: "admin.nav.overview", icon: Home },
+    { href: "/general", labelKey: "admin.nav.general", icon: Settings, permission: "primary" },
+    { href: "/accounts", labelKey: "admin.nav.accounts", icon: Users },
+    { href: "/domains", labelKey: "admin.nav.domains", icon: Globe2, permission: "domains" },
+    { href: "/api-keys", labelKey: "admin.nav.apiKeys", icon: KeyRound, permission: "primary" },
+  ],
+};
+
+const administrationSection: AdminSectionLinks = {
+  id: "Administration",
+  labelKey: "admin.nav.administration",
+  links: [
+    { href: "/agent", labelKey: "admin.nav.agent", icon: Sparkles, permission: "primary" },
+    { href: "/updates", labelKey: "admin.nav.system", icon: Puzzle, permission: "primary" },
+    { href: "/activity", labelKey: "admin.nav.activity", icon: Activity, permission: "primary" },
+    { href: "/backups", labelKey: "admin.nav.backups", icon: Database, permission: "primary" },
+    { href: "/branding", labelKey: "admin.nav.branding", icon: Palette, permission: "primary" },
+  ],
+};
+
+function AdminSection({ id, label, links, apps = [], showDivider, minimal, searching }: { id?: string; label?: string; links: NavLink[]; apps?: AdminAppNavItemProps[]; showDivider: boolean; minimal: boolean; searching: boolean }) {
   const [open, toggle] = useSectionOpen(`mailflare:nav:admin-section-open:${id ?? ""}`);
   // Unlabelled sections have nothing to toggle; the icon rail always shows everything.
   const expanded = searching || minimal || !label || open;
@@ -89,6 +79,9 @@ function AdminSection({ id, label, links, showDivider, minimal, searching }: { i
           {links.map((link) => (
             <NavItem link={link} key={link.href} />
           ))}
+          {apps.map((app) => (
+            <AdminAppNavItem key={app.id} {...app} />
+          ))}
         </div>
       )}
     </section>
@@ -100,28 +93,51 @@ export function AdminNav({ className, query }: { className?: string; query: stri
   const { minimal } = useSidebar();
   const user = useCurrentUser();
   const searching = query.trim() !== "";
+  const appSettings = useAppSettings("admin");
+  // The General screen holds nothing of its own: it is listed while an app release still has its switches there.
+  const hasGeneral = useGeneralSettingsApps().length > 0;
 
-  function canSee(link: AdminNavLink): boolean {
-    if (!link.permission) return true;
-    if (!user) return false;
-    if (link.permission === "primary") return user.isPrimaryAdmin;
-    if (link.permission === "domains") return user.isPrimaryAdmin || user.canManageDomains;
-    return user.isPrimaryAdmin || user.canManageUsers;
-  }
+  const pluginPages = useAdminPluginPages();
+
+  // Each app comes below the API keys: its logo and name, with its screens and its plugins' in a list when it has more than one.
+  const appItems = adminAppItems(appSettings.filter((entry) => maySee(entry, user)), user?.isPrimaryAdmin ? pluginPages : [], builtApps)
+    .map((app): AdminAppNavItemProps => {
+      const label = t(app.labelKey as TranslationKey);
+      return {
+        id: app.id,
+        label,
+        image: app.image,
+        single: app.single,
+        searching,
+        links: [
+          ...app.entries
+            .filter((entry) => matchesAdminSearch(query, entry.target, [t(entry.label as TranslationKey), label], t, entry.search))
+            .map((entry) => ({ href: entry.target, label: t(entry.label as TranslationKey) })),
+          ...app.plugins
+            .filter((plugin) => matchesAdminSearch(query, `/admin/plugins/${plugin.id}`, [plugin.title, label], t))
+            .map((plugin) => ({ href: `/admin/plugins/${plugin.id}`, label: plugin.title })),
+        ],
+      };
+    })
+    .filter((app) => app.links.length > 0);
+  const core = { ...coreSection, links: coreSection.links.filter((link) => hasGeneral || link.href !== "/general") };
+  const sections = [core, administrationSection];
+
+  const canSee = (link: AdminNavLink) => maySee({ permission: link.permission ?? "none" }, user);
 
   return (
     <SidebarScaffold className={className} header={<SidebarHeader href="/inbox" label={t("account.admin")} />} footer={<SidebarFooter />}>
-      <div className={cn("space-y-4", minimal && "space-y-2 pl-1")}>
+      <div className={cn("space-y-4 md:pt-8", minimal && "space-y-2 pl-1")}>
         {sections.map((section, sectionIndex) => {
           const sectionLabel = section.labelKey ? t(section.labelKey) : undefined;
           const links = section.links
             .filter((link) => canSee(link) && matchesAdminSearch(query, link.href, [t(link.labelKey), sectionLabel ?? ""], t))
-            .map(({ labelKey, ...link }): NavLink => ({ ...link, label: t(labelKey) }));
-          if (links.length === 0) return null;
+            .map(({ labelKey, permission: _permission, ...link }): NavLink => ({ ...link, label: t(labelKey) }));
+          const apps = section === core ? appItems : [];
+          if (links.length === 0 && apps.length === 0) return null;
 
           return (
-            // The first section has no label, so fall back to its first href for a stable key.
-            <AdminSection key={section.id ?? links[0].href} id={section.id} label={sectionLabel} links={links} showDivider={minimal && sectionIndex > 0} minimal={minimal} searching={searching} />
+            <AdminSection key={section.id ?? "core"} id={section.id} label={sectionLabel} links={links} apps={apps} showDivider={minimal && sectionIndex > 0} minimal={minimal} searching={searching} />
           );
         })}
       </div>

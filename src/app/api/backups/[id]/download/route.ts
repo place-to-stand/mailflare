@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { getDb } from "@/db";
 import { backups } from "@/db/schema";
 import { authorizeBackupAdmin } from "../../admin";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function GET(
 	request: Request,
@@ -17,6 +18,7 @@ export async function GET(
 		if (!backup?.r2Key) return NextResponse.json({ error: "Backup file not found" }, { status: 404 });
 		const object = await env.BUCKET.get(backup.r2Key);
 		if (!object) return NextResponse.json({ error: "Backup file not found" }, { status: 404 });
+		await recordActivity(env, { type: "backup.downloaded", actorUserId: auth.user.id, metadata: { fileName: backup.filename ?? backup.id }, request });
 		return new Response(object.body, {
 			headers: {
 				"Content-Type": "application/sql",

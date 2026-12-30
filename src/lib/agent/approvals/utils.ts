@@ -9,6 +9,7 @@ import { sendEmail } from "@/lib/email/send";
 import { newId } from "@/lib/ids";
 import type { SessionUser } from "@/lib/auth/types";
 import type { AgentSendSnapshot } from "./types";
+import { recordActivity } from "@/lib/activity/record";
 
 async function sha256(value: ArrayBuffer | string) {
 	const bytes = typeof value === "string" ? new TextEncoder().encode(value) : value;
@@ -133,6 +134,8 @@ export async function confirmAgentSend(env: CloudflareEnv, user: SessionUser, ap
 		// maintenance while the send ran); a concurrent expiry or cancel is never overwritten.
 		await db.update(agentSendApprovals).set({ status: "sent", messageId: result.messageId }).where(and(eq(agentSendApprovals.id, approvalId), inArray(agentSendApprovals.status, ["claimed", "unknown"])));
 		await db.update(messages).set({ status: "trash" }).where(and(eq(messages.id, draft.id), eq(messages.status, "draft")));
+		await recordActivity(env, { type: "ai.email_sent", actorUserId: user.id, mailboxId: draft.mailboxId, metadata: { count: 1 } });
+		await recordActivity(env, { type: "ai.permission_granted", actorUserId: user.id, mailboxId: draft.mailboxId, metadata: { tool: "send_email" } });
 		return { status: "sent", messageId: result.messageId, scheduled: !!result.scheduled };
 	} catch (error) {
 		await db.update(agentSendApprovals).set({ status: "unknown" }).where(and(eq(agentSendApprovals.id, approvalId), inArray(agentSendApprovals.status, ["claimed", "unknown"])));

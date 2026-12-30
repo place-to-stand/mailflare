@@ -74,7 +74,7 @@ test("switching a disabled webhook back on needs proof, switching it off does no
 });
 
 test("the webhooks page opens the step-up dialog and never redirects on the 401", () => {
-	const page = readFileSync(new URL("../src/app/(admin)/webhooks/page.tsx", import.meta.url), "utf8");
+	const page = readFileSync(new URL("../src/app/(admin)/webhooks/legacy-page.tsx", import.meta.url), "utf8");
 	assert.match(page, /action="webhook\.change"/);
 	assert.match(page, /passwordSet \?\? true/);
 	const utils = readFileSync(new URL("../src/app/(admin)/webhooks/utils.ts", import.meta.url), "utf8");

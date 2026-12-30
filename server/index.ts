@@ -5,7 +5,7 @@ import next from "next";
 import { WebSocketServer } from "ws";
 import { getUserAndSessionId } from "@/lib/auth/session";
 import { getSessionTokenFromRequest } from "@/lib/realtime/utils";
-import { processInboundMessage } from "@/lib/email/inbound";
+import { processInboundMessage } from "@/lib/email/incoming-service";
 import { processAgentDraftJob } from "@/lib/agent/jobs/utils";
 import { processOutboundQueue, type OutboundQueueMessage } from "@/lib/email/send";
 import { processWebhookRetry, type WebhookRetryMessage } from "@/lib/email/webhooks";
@@ -13,7 +13,9 @@ import { processImportJob } from "@/lib/import/jobs";
 import { handleDavRequest, isDavPath } from "@/lib/dav/handler";
 import { guardMtaStsHost, hostnameOf, isMtaStsHost } from "@/lib/deliverability/mta-sts";
 import { applyPendingMigrations } from "@/lib/migrations/service";
-import { isImportJobMessage, isInboundQueueMessage, isWebhookRetryMessage } from "../worker-utils";
+import { processPluginJob } from "@/lib/plugins/host";
+import { applyPluginMigrations } from "@/lib/plugins/migrations";
+import { isImportJobMessage, isInboundQueueMessage, isPluginJobMessage, isWebhookRetryMessage } from "../worker-utils";
 import { createNodeRuntime } from "./runtime/env";
 import { resolveMaxHeaderSize } from "./runtime/http-options";
 import { isRealtimeOriginAllowed } from "./runtime/realtime-origin";
@@ -38,7 +40,10 @@ async function main() {
 	globalThis.__mailflareNodeEnv = env;
 
 	const migrated = runtime.database
-		? await applyMigrations(runtime.database, resolve(process.env.MIGRATIONS_DIR ?? join(process.cwd(), "drizzle", "migrations")))
+		? [
+			...(await applyMigrations(runtime.database, resolve(process.env.MIGRATIONS_DIR ?? join(process.cwd(), "drizzle", "migrations")))),
+			...(await applyPluginMigrations(env.DB, "sqlite")),
+		]
 		: (await applyPendingMigrations(env.DB)).applied;
 	if (migrated.length) console.log(`Applied ${migrated.length} migration(s): ${migrated.join(", ")}`);
 
@@ -48,13 +53,18 @@ async function main() {
 	runtime.outboundQueue.setConsumer(async (body) => {
 		if (isWebhookRetryMessage(body)) await processWebhookRetry(env, body as WebhookRetryMessage);
 		else if (isImportJobMessage(body)) await processImportJob(env, body);
+		else if (isPluginJobMessage(body)) await processPluginJob(env, body);
 		else await processOutboundQueue(env, body as OutboundQueueMessage);
 	});
 	runtime.agentQueue.setConsumer(async (body) => {
 		if (typeof body === "object" && body !== null && (body as { kind?: unknown }).kind === "agent.draft" && typeof (body as { jobId?: unknown }).jobId === "string") await processAgentDraftJob(env, (body as { jobId: string }).jobId);
 	});
 
-	const app = next({ dev, dir: process.cwd(), hostname: host, port });
+	// Next attaches its own "upgrade" listener, which closes any socket whose path
+	// matches a route (/api/realtime matches api/[...path]). Give it a server that
+	// never listens, so only the listener below sees real upgrades.
+	const nextUpgrades = createServer();
+	const app = next({ dev, dir: process.cwd(), hostname: host, port, httpServer: nextUpgrades });
 	const handle = app.getRequestHandler();
 	await app.prepare();
 
@@ -102,8 +112,8 @@ async function main() {
 		const { pathname } = parse(request.url ?? "/");
 		if (pathname !== "/api/realtime") {
 			// Next's own dev-mode HMR socket, or anything else, is not ours.
-			if (dev) app.getUpgradeHandler()(request, socket, head);
-			else socket.destroy();
+			// Next has no listener until it has served its first request.
+			if (!dev || !nextUpgrades.emit("upgrade", request, socket, head)) socket.destroy();
 			return;
 		}
 		if (!isRealtimeOriginAllowed(request.headers, { appUrl: env.APP_URL, trustProxy })) {

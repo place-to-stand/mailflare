@@ -8,6 +8,7 @@ const badgeVariants = cva(
       variant: {
         success: "border-transparent bg-green-600/10 text-green-800",
         warning: "border-transparent bg-warning-tint text-warning",
+        orange: "border-transparent bg-sheet-orange-fill text-sheet-orange",
         default:
           "border-transparent bg-neutral-900 text-neutral-50",
         secondary:

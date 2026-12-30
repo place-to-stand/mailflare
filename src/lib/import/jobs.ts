@@ -18,6 +18,7 @@ import type {
 	ImportJobSummary,
 } from "./jobs-types";
 import type { ImportMailboxResult, ImportMessageInput } from "./types";
+import { recordActivity } from "@/lib/activity/record";
 
 const ACTIVE = ["queued", "running"] as const;
 const MAX_STORED_ERRORS = 20;
@@ -113,6 +114,7 @@ export async function createFileImportJob(
 			})
 			.returning();
 		await enqueue(env, { kind: "import.run", jobId: id });
+		await recordActivity(env, { type: "import.started", actorUserId: input.userId, mailboxId: input.mailboxId, metadata: { kind: "file", count: input.messages.length } });
 		return toImportJobSummary(row);
 	} catch (error) {
 		await deleteStagedImport(env, id, batches);
@@ -147,6 +149,7 @@ export async function createImapImportJob(
 			})
 			.returning();
 		await enqueue(env, { kind: "import.run", jobId: id, imapPassword: input.password });
+		await recordActivity(env, { type: "import.started", actorUserId: input.userId, mailboxId: input.mailboxId, metadata: { kind: "imap" } });
 		return toImportJobSummary(row);
 	} catch (error) {
 		await db.delete(importJobs).where(eq(importJobs.id, id));

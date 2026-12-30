@@ -1,4 +1,7 @@
+import type { SessionUser } from "@/lib/auth/types";
 import type { ParsedEmail } from "@/lib/email/parse";
+import type { MailboxAccessLevel } from "@/lib/mailboxes/types";
+import type { SpamSignalsEvent } from "@mailflare/plugin-sdk";
 
 export type SpamStrictness = "relaxed" | "normal" | "strict";
 export type SpamVerdict = "inbox" | "suspicious" | "spam";
@@ -34,6 +37,8 @@ export type SpamAnalysisInput = {
 	strictness?: SpamStrictness;
 	message: ParsedEmail;
 	intelligenceProvider?: SpamIntelligenceProvider;
+	/** Signals from plugins (`email:spamSignals`), already checked and limited. */
+	pluginSignals?: (event: SpamSignalsEvent) => Promise<SpamSignal[]>;
 };
 
 export type SpamAnalysisResult = {
@@ -94,4 +99,11 @@ export type BayesianResult = {
 	contribution: number;
 	trainedMessages: number;
 	strongestTokens: Array<{ token: string; probability: number }>;
+};
+
+/** What a plugin's `email:spamEngine` hook returns: it takes over scoring and training from core. */
+export type SpamEngine = {
+	analyze(env: CloudflareEnv, input: SpamAnalysisInput): Promise<SpamAnalysisResult>;
+	observe(env: CloudflareEnv, mailboxId: string, message: ParsedEmail, fingerprint: string): Promise<void>;
+	feedback(env: CloudflareEnv, user: SessionUser, messageId: string, classification: SpamClassification, access?: MailboxAccessLevel | null): Promise<boolean>;
 };

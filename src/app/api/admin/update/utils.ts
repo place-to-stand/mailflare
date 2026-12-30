@@ -1,3 +1,4 @@
+import { recordAccessDenied } from "@/lib/activity/record";
 import { NextResponse } from "next/server";
 import { assertPrimaryAdmin } from "@/lib/auth/admin";
 import { requireUser } from "@/lib/auth/cookies";
@@ -18,7 +19,7 @@ import packageMetadata from "../../../../../package.json";
 const GITHUB_API_URL = "https://api.github.com";
 const GITHUB_API_VERSION = "2026-03-10";
 const UPDATE_WORKFLOW = "deploy-update.yml";
-const UPDATE_SOURCE_REPOSITORY = "hieunc229/mailflare";
+const UPDATE_SOURCE_REPOSITORY = "coworkinc/mailflare";
 
 export async function authorizeAdminRequest(request: Request) {
   const env = getEnv();
@@ -35,6 +36,7 @@ export async function authorizeAdminRequest(request: Request) {
   try {
     assertPrimaryAdmin(user);
   } catch {
+    await recordAccessDenied(env, user.id, "system", request);
     return {
       error: NextResponse.json({ error: "Forbidden" }, { status: 403 }),
     };

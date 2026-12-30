@@ -13,6 +13,10 @@ export type PageHeaderProps = {
 	/** Detail beyond the one-line description, behind an info icon. */
 	info?: string;
 	className?: string;
+	/** The page's one main button: beside the header when there is room, else floating at the bottom. */
+	primaryAction?: ReactNode;
+	/** Buttons or links at the right of the title. */
+	actions?: ReactNode;
 };
 
 export type SectionHeadingProps = PageHeaderProps & { level?: 2 | 3 };
@@ -33,6 +37,17 @@ export type SettingRowProps = {
 	info?: string;
 	wide?: boolean;
 	children: ReactNode;
+	className?: string;
+};
+
+export type SwitchRowProps = {
+	id: string;
+	label: ReactNode;
+	/** Detail behind an info icon beside the label. */
+	info?: string;
+	checked: boolean;
+	onCheckedChange: (checked: boolean) => void;
+	disabled?: boolean;
 	className?: string;
 };
 
@@ -67,16 +82,26 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "ari
 	"aria-label": string;
 };
 
+export type DropdownMenuItemLayout = "default" | "check";
+export type DropdownMenuHighlight = "accent" | "neutral";
+
 export type DropdownMenuContentProps = ComponentPropsWithoutRef<typeof Menu.Content> & {
 	variant?: "default" | "raised";
+	density?: "compact";
+	itemLayout?: DropdownMenuItemLayout;
+	highlight?: DropdownMenuHighlight;
 };
 
 export type DropdownMenuItemProps = ComponentPropsWithoutRef<typeof Menu.Item> & {
 	destructive?: boolean;
 	icon?: ReactNode;
+	/** Set to false for items with their own visual layout, such as a colour swatch. */
+	inset?: boolean;
 };
 
-export type DropdownMenuCheckboxItemProps = ComponentPropsWithoutRef<typeof Menu.CheckboxItem>;
+export type DropdownMenuCheckboxItemProps = ComponentPropsWithoutRef<typeof Menu.CheckboxItem> & {
+	icon?: ReactNode;
+};
 
 export type DropdownMenuLabelProps = ComponentPropsWithoutRef<typeof Menu.Label>;
 
@@ -88,6 +113,9 @@ export type DropdownMenuSubTriggerProps = ComponentPropsWithoutRef<typeof Menu.S
 
 export type DropdownMenuSubContentProps = ComponentPropsWithoutRef<typeof Menu.SubContent> & {
 	variant?: "default" | "raised";
+	density?: "compact";
+	itemLayout?: DropdownMenuItemLayout;
+	highlight?: DropdownMenuHighlight;
 };
 
 export type ToolbarProps = HTMLAttributes<HTMLDivElement> & {
@@ -107,6 +135,10 @@ export type ToolbarButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "
 };
 
 export type ToolbarAction = {
+	/** Menu items: the button opens them instead of running `onSelect`. In the overflow menu they open as a side submenu. */
+	menu?: ReactNode;
+	/** Side submenu used only in the overflow menu, for a button that does something else in the row. */
+	submenu?: ReactNode;
 	id: string;
 	label: string;
 	hint?: string;
@@ -117,6 +149,8 @@ export type ToolbarAction = {
 	disabled?: boolean;
 	destructive?: boolean;
 	count?: number;
+	/** In the overflow menu, listed after `children` under a divider. */
+	menuEnd?: boolean;
 };
 
 export type ToolbarOverflowProps = {
@@ -125,11 +159,50 @@ export type ToolbarOverflowProps = {
 	moreLabel: string;
 	/** Menu items that always stay in the menu, after the overflowed actions. */
 	children?: ReactNode;
+	/** Menu items that always stay at the very end, after any `menuEnd` actions. */
+	footer?: ReactNode;
 	disabled?: boolean;
 	className?: string;
 };
 
-export type TableProps = ComponentPropsWithoutRef<"table">;
+export type ToolbarGroupsProps = {
+	/** In priority order. A group moves into the menu as a unit. */
+	groups: { id: string; controls: ReactNode; menuItems: ReactNode }[];
+	moreLabel: string;
+	moreButtonClassName?: string;
+	menuItemLayout?: DropdownMenuItemLayout;
+	menuHighlight?: DropdownMenuHighlight;
+	children?: ReactNode;
+};
+
+export type TableProps = ComponentPropsWithoutRef<"table"> & {
+	/** Keep the header row at the top of the scrolling page, below whatever sticks above it (set the CSS variable `--sticky-top` on a parent). The table then no longer scrolls sideways on its own. */
+	stickyHeader?: boolean;
+	/** Plain rows split by a line, with no background or border, for a table inside a card. */
+	divided?: boolean;
+};
+
+export type TableColumn<Row> = {
+	key: string;
+	label: string;
+	cell: (row: Row) => ReactNode;
+	right?: boolean;
+	className?: string;
+	/** Not shown until picked in the menu. */
+	hidden?: boolean;
+};
+
+export type ColumnTableProps<Row> = {
+	/** Names the table and its column menu for screen readers. */
+	label: string;
+	menuLabel: string;
+	columns: TableColumn<Row>[];
+	rows: Row[];
+	rowKey: (row: Row) => string;
+	empty: ReactNode;
+};
+
+export type StickyActionsProps = { children: ReactNode; className?: string };
 
 export type TableActionProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, "name"> & { label: string; name?: string };
 
@@ -149,7 +222,7 @@ export type EditableRowProps = Pick<InputHTMLAttributes<HTMLInputElement>, "type
 export type PreviewProps = {
 	/** `auto` follows the current theme; `system` is half light, half dark. */
 	tone?: "auto" | "light" | "dark" | "system";
-	layout?: "message" | "columns" | "rows";
+	layout?: "message" | "columns" | "split" | "rows";
 };
 
 export type ChoicePickerProps<Value extends string> = {

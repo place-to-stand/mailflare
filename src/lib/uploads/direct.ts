@@ -1,7 +1,7 @@
 import { RequestBodyTooLargeError } from "@/lib/http/errors";
 import { isVercelRuntime } from "@/lib/runtime";
-import { getObjectStorageConfig } from "@/lib/storage/b2-config";
-import { presignPutUrl } from "@/lib/storage/b2-bucket";
+import { activeStorage } from "@/lib/storage/active";
+import { findStorageConnector } from "@/lib/platform/registry";
 import { REQUEST_UPLOAD_PREFIX, UPLOAD_KEY_HEADER, UPLOAD_TYPE_HEADER } from "./constants";
 import type { UploadPresigner, UploadTicket } from "./types";
 
@@ -16,15 +16,22 @@ function blobPresigner(env: CloudflareEnv): UploadPresigner | undefined {
 	return (env as unknown as { UPLOAD_PRESIGNER?: UploadPresigner }).UPLOAD_PRESIGNER;
 }
 
+/** The presigner of the selected storage plugin, when the storage is a plugin that signs upload URLs. */
+function pluginPresigner(env: CloudflareEnv) {
+	const choice = activeStorage(env);
+	const presign = choice.source === "plugin" ? findStorageConnector(choice.provider)?.presignPut : undefined;
+	return presign && ((key: string, size: number) => presign(env as unknown as Record<string, unknown>, key, size, TICKET_SECONDS));
+}
+
 export function directUploadsEnabled(env: CloudflareEnv): boolean {
-	return isVercelRuntime(env) && !!(getObjectStorageConfig(env) || blobPresigner(env));
+	return isVercelRuntime(env) && !!(pluginPresigner(env) || (activeStorage(env).provider === "vercel-blob" && blobPresigner(env)));
 }
 
 export async function createUploadTicket(env: CloudflareEnv, owner: string, size: number): Promise<UploadTicket> {
-	const config = getObjectStorageConfig(env);
-	const presign = blobPresigner(env);
+	const signed = pluginPresigner(env);
+	const presign = activeStorage(env).provider === "vercel-blob" ? blobPresigner(env) : undefined;
 	const key = `${REQUEST_UPLOAD_PREFIX}/${owner}/${crypto.randomUUID()}`;
-	if (config) return { key, url: await presignPutUrl(config, key, size, TICKET_SECONDS) };
+	if (signed) return { key, url: await signed(key, size) };
 	if (!presign) throw new Error("Object storage is not configured");
 	return { key, ...(await presign(key, size, TICKET_SECONDS)) };
 }

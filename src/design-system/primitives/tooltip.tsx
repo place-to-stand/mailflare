@@ -12,7 +12,7 @@ import { getTooltipPosition } from "./tooltip-utils";
  * @example
  * <Tooltip label="Archive"><IconButton aria-label="Archive">…</IconButton></Tooltip>
  */
-export function Tooltip({ label, children, className, placement = "auto", closeOnClick = true }: TooltipProps) {
+export function Tooltip({ label, children, className, placement = "auto", closeOnClick = true, keepWrapper = false }: TooltipProps) {
 	const [open, setOpen] = useState(false);
 	const [position, setPosition] = useState<TooltipPosition | null>(null);
 	const triggerRef = useRef<HTMLSpanElement>(null);
@@ -45,7 +45,7 @@ export function Tooltip({ label, children, className, placement = "auto", closeO
 		};
 	}, [label, open, placement]);
 
-	if (!label) return children
+	if (!label && !keepWrapper) return children
 
 	return (
 		<span
@@ -58,12 +58,12 @@ export function Tooltip({ label, children, className, placement = "auto", closeO
 			onClickCapture={() => setOpen(!closeOnClick)}
 		>
 			{children}
-			{open && typeof document !== "undefined" &&
+			{open && !!label && typeof document !== "undefined" &&
 				createPortal(
 					<span
 						ref={tooltipRef}
 						role="tooltip"
-						className="pointer-events-none fixed z-[100] max-w-[min(20rem,calc(100vw-1rem))] rounded-md bg-neutral-900 px-2 py-1 text-center text-xs font-medium text-white shadow-lg"
+						className="pointer-events-none fixed z-[250] max-w-[min(20rem,calc(100vw-1rem))] rounded-md bg-neutral-900 px-2 py-1 text-center text-xs font-medium text-white shadow-lg"
 						style={{
 							left: position?.left ?? 0,
 							top: position?.top ?? 0,

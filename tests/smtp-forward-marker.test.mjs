@@ -13,7 +13,7 @@ after(() => rmSync(directory, { recursive: true, force: true }));
 
 // Intake asks for one forward with the loop-guard marker, as a forward rule does.
 const mocks = {
-	"@/lib/email/intake": `export async function intakeIncomingMail(env, input, actions) {
+	"@/lib/email/incoming-service": `export async function intakeIncomingMail(env, input, actions) {
 		await actions.forward("other@one.test", { "X-Mailflare-Forwarded": "v1.marker" });
 		return { action: "forward", forwardedTo: "other@one.test" };
 	}`,

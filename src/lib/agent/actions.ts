@@ -9,7 +9,10 @@ import { openMcpConnection } from "./mcp/client";
 import { listUsableMcpServers, resolveMcpSecret, setMcpAllowedTools } from "./mcp/service";
 import type { McpTemporaryServer } from "./mcp/types";
 import { applyChange, CHANGE_TOOL_NAMES } from "./change-tools";
+import { ACCOUNT_TOOL_NAMES, applyAccountChange } from "./account-tools";
 import type { AgentChangeToolName } from "./types";
+import { recordToolActivity } from "@/lib/activity/ai";
+import { recordActivity } from "@/lib/activity/record";
 
 const proposalSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("move_email"), status: z.literal("pending_approval"), emailIds: z.array(z.string()).length(1), destination: z.enum(["inbox", "archived", "trash", "spam"]) }),
@@ -18,11 +21,12 @@ const proposalSchema = z.discriminatedUnion("action", [
 	z.object({ action: z.literal("edit_draft"), status: z.literal("pending_approval"), edit: emailToolSchemas.edit_draft }),
 	z.object({ action: z.literal("discard_draft"), status: z.literal("pending_approval"), draftId: z.string(), expectedRevision: z.number().int().positive() }),
 	z.object({ action: z.literal("mcp_call_tool"), status: z.literal("pending_approval"), serverId: z.string(), serverUrl: z.string(), tool: z.string(), changes: z.record(z.string(), z.unknown()) }),
+	z.object({ action: z.enum(ACCOUNT_TOOL_NAMES), status: z.literal("pending_approval"), input: z.record(z.string(), z.unknown()) }),
 	z.object({ action: z.enum(CHANGE_TOOL_NAMES as [AgentChangeToolName, ...AgentChangeToolName[]]), status: z.literal("pending_approval"), input: z.record(z.string(), z.unknown()) }),
 ]);
 
 type McpProposal = Extract<z.infer<typeof proposalSchema>, { action: "mcp_call_tool" }>;
-type ConfirmOptions = { mcpServers?: McpTemporaryServer[]; always?: boolean; deny?: boolean; link?: string };
+type ConfirmOptions = { mcpServers?: McpTemporaryServer[]; always?: boolean; deny?: boolean; link?: string; requestUrl?: string };
 
 async function runMcpProposal(env: CloudflareEnv, user: SessionUser, proposal: McpProposal, options: ConfirmOptions) {
 	// The address must still be the one the user was shown when the call was proposed.
@@ -45,18 +49,32 @@ export async function confirmAgentAction(env: CloudflareEnv, user: SessionUser, 
 	const claimed = await db.update(agentChatMessages).set({ content: JSON.stringify({ ...JSON.parse(row.message.content), status: "processing" }) })
 		.where(and(eq(agentChatMessages.id, toolMessageId), eq(agentChatMessages.content, row.message.content))).returning({ id: agentChatMessages.id });
 	if (!claimed.length) throw new Error("Action is already being processed");
+	// The user's yes, recorded once the approved step has run.
+	const action = proposal.data.action;
+	const granted = () => recordActivity(env, { type: "ai.permission_granted", actorUserId: user.id, mailboxId: row.conversation.mailboxId, metadata: { tool: action } });
 	try {
 		if (proposal.data.action === "mcp_call_tool") {
 			const { isError, text } = options.deny ? { isError: false, text: "The user declined to run this tool." } : await runMcpProposal(env, user, proposal.data, options);
 			const updated = { ...JSON.parse(row.message.content), status: options.deny ? "denied" : isError ? "failed" : "approved", text };
 			await db.update(agentChatMessages).set({ content: JSON.stringify(updated) }).where(eq(agentChatMessages.id, toolMessageId));
+			if (!options.deny) await granted();
+			return updated;
+		}
+		if (proposal.data.action === "disable_accounts" || proposal.data.action === "create_accounts") {
+			const { summary } = await applyAccountChange({ env, user, requestUrl: options.requestUrl }, proposal.data.action, proposal.data.input);
+			await recordToolActivity(env, user.id, "chat", proposal.data.action, proposal.data.input);
+			const updated = { ...JSON.parse(row.message.content), status: "approved", summary };
+			await db.update(agentChatMessages).set({ content: JSON.stringify(updated) }).where(eq(agentChatMessages.id, toolMessageId));
+			await granted();
 			return updated;
 		}
 		if ("input" in proposal.data) {
-			await applyChange({ env, user, mailboxId: row.conversation.mailboxId, origin: "chat" }, proposal.data.action, proposal.data.input);
+			await applyChange({ env, user, mailboxId: row.conversation.mailboxId, origin: "chat" }, proposal.data.action as AgentChangeToolName, proposal.data.input);
+			await recordToolActivity(env, user.id, "chat", proposal.data.action, proposal.data.input);
 			// An unsubscribe page the user still has to finish themselves.
 			const updated = { ...JSON.parse(row.message.content), status: "approved", ...(proposal.data.action === "unsubscribe_sender" && options.link ? { link: options.link } : {}) };
 			await db.update(agentChatMessages).set({ content: JSON.stringify(updated) }).where(eq(agentChatMessages.id, toolMessageId));
+			await granted();
 			return updated;
 		}
 		const input = proposal.data.action === "move_email" ? { emailId: proposal.data.emailIds[0], destination: proposal.data.destination }
@@ -65,9 +83,11 @@ export async function confirmAgentAction(env: CloudflareEnv, user: SessionUser, 
 			: proposal.data.action === "edit_draft" ? proposal.data.edit
 			: { draftId: proposal.data.draftId, expectedRevision: proposal.data.expectedRevision };
 		const result = await runEmailTool({ env, user, mailboxId: row.conversation.mailboxId, origin: "mcp" }, proposal.data.action as EmailToolName, input);
+		await recordToolActivity(env, user.id, "chat", proposal.data.action, input, result);
 		// An applied edit lifts the new revision to the top, where the panel offers to review and send it.
 		const updated = { ...JSON.parse(row.message.content), status: "approved", result, ...(proposal.data.action === "edit_draft" ? { draftId: proposal.data.edit.draftId, revision: (result as { revision: number }).revision } : {}) };
 		await db.update(agentChatMessages).set({ content: JSON.stringify(updated) }).where(eq(agentChatMessages.id, toolMessageId));
+		await granted();
 		return updated;
 	} catch (error) {
 		await db.update(agentChatMessages).set({ content: row.message.content }).where(eq(agentChatMessages.id, toolMessageId));

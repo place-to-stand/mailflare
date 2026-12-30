@@ -13,6 +13,7 @@ import { getEnv } from "@/lib/cloudflare";
 import { getLicenseEntitlements } from "@/lib/licenses/service";
 import type { UpdateForwardingEmailInput } from "./types";
 import { parseUpdateForwardingEmailRequest } from "./utils";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function PATCH(request: Request) {
 	const env = getEnv();
@@ -43,7 +44,10 @@ export async function PATCH(request: Request) {
 		.update(users)
 		.set({ forwardingEmail: input.forwardingEmail })
 		.where(eq(users.id, user.id));
-	if (changed) await bumpSecurityVersion(db, user.id);
+	if (changed) {
+		await bumpSecurityVersion(db, user.id);
+		await recordActivity(env, { type: "account.forwarding_changed", actorUserId: user.id, targetUserId: user.id, metadata: { email: user.email }, request });
+	}
 
 	return NextResponse.json({ forwardingEmail: input.forwardingEmail });
 }

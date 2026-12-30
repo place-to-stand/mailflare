@@ -1,7 +1,7 @@
 import { useLanguage } from "@/components/language-provider";
+import { formatTableDate } from "@/lib/time/utils";
 import type { DmarcRecentReport, DmarcStats } from "./types";
 import { percent, reportStatusKey } from "./dmarc-utils";
-import { formatEventDate } from "./utils";
 
 const head = "px-4 py-3";
 
@@ -22,7 +22,7 @@ export function RecentReports({ reports }: { reports: DmarcRecentReport[] }) {
 		<thead className={headClass}><tr><Th>{t("dmarc.col.received")}</Th><Th>{t("dmarc.col.reporter")}</Th><Th right>{t("dmarc.col.messages")}</Th><Th>{t("dmarc.col.status")}</Th></tr></thead>
 		<tbody className="divide-y divide-neutral-100">
 			{reports.map((row) => <tr key={row.id}>
-				<td className="whitespace-nowrap px-4 py-3 text-neutral-600">{formatEventDate(row.receivedAt)}</td>
+				<td className="whitespace-nowrap px-4 py-3 text-neutral-600">{formatTableDate(row.receivedAt)}</td>
 				<td className="break-all px-4 py-3">{row.reporterOrg ?? ""}</td>
 				<td className="px-4 py-3 text-right tabular-nums">{row.messageCount.toLocaleString()}</td>
 				<td className="px-4 py-3" title={row.error ?? undefined}>{t(`dmarc.status.${reportStatusKey(row.status, row.receivedAt)}`)}</td>

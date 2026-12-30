@@ -15,6 +15,7 @@ import { changeToolSchemas } from "./change-schema";
 import { formatAgentDraftBody } from "./draft-format";
 import { mailboxSender, ownMessage, publicMessage, requireAccess } from "./tools";
 import type { AgentChangeToolName, AgentToolContext } from "./types";
+import { recordActivity } from "@/lib/activity/record";
 
 export const CHANGE_TOOL_NAMES = Object.keys(changeToolSchemas) as AgentChangeToolName[];
 
@@ -122,11 +123,13 @@ export async function applyChange(context: AgentToolContext, name: AgentChangeTo
 		const { mailbox } = await requireAccess(context, false, true);
 		const target = await resolveRuleTarget(db, mailbox.id, rule);
 		if ("error" in target) throw new Error(target.error);
+		const ruleId = newId("rule");
 		await db.insert(routingRules).values({
-			id: newId("rule"), userId: context.user.id, domainId: mailbox.domainId, scope: "mailbox",
+			id: ruleId, userId: context.user.id, domainId: mailbox.domainId, scope: "mailbox",
 			pattern: rule.matchValue.slice(0, 200), matchField: rule.matchField, matchOperator: rule.matchOperator, matchValue: rule.matchValue,
 			action: target.action, mailboxId: mailbox.id, folderId: target.folderId, forwardTo: null, keepCopy: false, priority: 0,
 		});
+		await recordActivity(context.env, { type: "routing_rule.created", actorUserId: context.user.id, mailboxId: mailbox.id, metadata: { ruleId } });
 		return;
 	}
 	if (name === "save_template") {

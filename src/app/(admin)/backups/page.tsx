@@ -1,12 +1,11 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { confirmDestructive } from "@/components/ui/confirm-dialog";
+import { RestoreDialog } from "@/components/backups/restore-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
 import {
   AlertTriangle,
-  DatabaseBackup,
   Download,
   MoreVertical,
   Play,
@@ -30,19 +29,18 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
-import { SkeletonRows } from "@/components/ui/skeleton";
 import { Switch } from "@/components/ui/switch";
-import { BACKUP_TABLE_GROUPS } from "@/lib/backups/table-groups";
 import type { TranslationKey } from "@/lib/i18n/types";
 import type { BackupItem, BackupSettings } from "./types";
+import { PageHeader, SectionHeading, Skeleton, Table, TableAction, TableDate } from "@/design-system";
 import {
   WEEKDAYS,
   downloadBackup,
   fetchBackups,
-  formatBackupDate,
   formatBackupSize,
   getStatusClass,
   removeBackup,
+  previewRestore,
   restoreBackup,
   saveBackupSettings,
   startBackup,
@@ -97,33 +95,20 @@ export default function BackupsPage() {
   });
 
   const download = useMutation({ mutationFn: downloadBackup });
-  const restore = useMutation({
-    mutationFn: restoreBackup,
-    onSuccess: () => window.location.assign("/login"),
-  });
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
   const error =
     backups.error ||
     saveSettings.error ||
     autoSaveSettings.error ||
     runBackup.error ||
     deleteBackup.error ||
-    download.error ||
-    restore.error;
+    download.error;
   const configuration = backups.data?.configuration;
   const backupConfigured = configuration?.configured === true;
 
   return (
     <div className="space-y-6">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl md:text-3xl font-medium text-neutral-900">
-            {t("backups.title")}
-          </h1>
-          <p className="mt-1 text-sm text-neutral-500">
-            {t("backups.description")}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
+      <PageHeader title={t("backups.title")} description={t("backups.description")} primaryAction={<><div className="flex items-center gap-2">
           <Input
             ref={restoreInput}
             type="file"
@@ -132,8 +117,7 @@ export default function BackupsPage() {
             onChange={async (event) => {
               const file = event.target.files?.[0];
               event.target.value = "";
-              if (!file || !await confirmDestructive(t("backups.restoreConfirm"))) return;
-              restore.mutate(file);
+              if (file) setRestoreFile(file);
             }}
           />
           <Button onClick={() => runBackup.mutate()} disabled={runBackup.isPending || !backupConfigured}>
@@ -148,9 +132,9 @@ export default function BackupsPage() {
             </DropdownMenu.Trigger>
             <DropdownMenu.Portal>
               <DropdownMenu.Content align="end" sideOffset={6} className="z-50 min-w-48 rounded-lg border border-neutral-200 bg-white p-1 text-sm shadow-lg">
-                <DropdownMenu.Item disabled={restore.isPending} onSelect={() => restoreInput.current?.click()} className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-neutral-900 outline-none hover:bg-neutral-100 focus:bg-neutral-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
+                <DropdownMenu.Item onSelect={() => restoreInput.current?.click()} className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-neutral-900 outline-none hover:bg-neutral-100 focus:bg-neutral-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
                   <Upload className="h-4 w-4" />
-                  {restore.isPending ? t("backups.restoring") : t("backups.restore")}
+                  {t("backups.restore")}
                 </DropdownMenu.Item>
                 <DropdownMenu.Item disabled={!settings || autoSaveSettings.isPending} onSelect={() => setSettingsOpen(true)} className="flex cursor-pointer items-center gap-2 rounded-md px-3 py-2 text-neutral-900 outline-none hover:bg-neutral-100 focus:bg-neutral-100 data-[disabled]:pointer-events-none data-[disabled]:opacity-50">
                   <Settings className="h-4 w-4" />
@@ -159,8 +143,9 @@ export default function BackupsPage() {
               </DropdownMenu.Content>
             </DropdownMenu.Portal>
           </DropdownMenu.Root>
-        </div>
-      </div>
+        </div></>} />
+
+      {restoreFile ? <RestoreDialog file={restoreFile} preview={previewRestore} restore={restoreBackup} onClose={() => setRestoreFile(null)} /> : null}
 
       <Dialog open={settingsOpen} onOpenChange={setSettingsOpen}>
         <DialogContent className="max-h-[calc(100vh-4rem)] overflow-y-auto">
@@ -169,13 +154,18 @@ export default function BackupsPage() {
             <DialogDescription>{t("backups.tablesDescription")}</DialogDescription>
           </DialogHeader>
           {settings && <div className="space-y-5">
-            <div className="divide-y divide-neutral-100">
-              {BACKUP_TABLE_GROUPS.map((group) => {
-                const enabled = !settings.excludedTableGroups.includes(group.id);
-                const lastEnabled = enabled && settings.excludedTableGroups.length === BACKUP_TABLE_GROUPS.length - 1;
-                return <div key={group.id} className="flex items-start justify-between gap-4 py-4 first:pt-0 last:pb-0">
-                  <div className="min-w-0"><p className="text-sm font-medium text-neutral-900">{group.label}</p><p className="mt-1 break-words text-xs text-neutral-500">{t("backups.tables", { list: group.tables.join(", ") })}</p></div>
-                  <Switch checked={enabled} disabled={lastEnabled} onCheckedChange={(checked) => setSettings({ ...settings, excludedTableGroups: checked ? settings.excludedTableGroups.filter((id) => id !== group.id) : [...settings.excludedTableGroups, group.id] })} aria-label={t("backups.backUpGroup", { group: group.label })} />
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0"><p className="text-sm font-medium text-fg">{t("backups.system")}</p><p className="mt-1 text-xs text-fg-muted">{t("backups.systemNote")}</p></div>
+                <Switch checked disabled onCheckedChange={() => undefined} aria-label={t("backups.backUpGroup", { group: t("backups.system") })} />
+              </div>
+              <p className="pt-2 text-sm font-medium text-fg">{t("backups.apps")}</p>
+              {(backups.data?.sections ?? []).map((section) => {
+                const name = section.name || t("backups.other");
+                const enabled = section.required || !settings.excludedTableGroups.includes(section.id);
+                return <div key={section.id} className="flex items-center justify-between gap-4">
+                  <p className="min-w-0 text-sm text-fg">{name}</p>
+                  <Switch checked={enabled} disabled={section.required} onCheckedChange={(checked) => setSettings({ ...settings, excludedTableGroups: checked ? settings.excludedTableGroups.filter((id) => id !== section.id) : [...settings.excludedTableGroups, section.id] })} aria-label={t("backups.backUpGroup", { group: name })} />
                 </div>;
               })}
             </div>
@@ -235,17 +225,19 @@ export default function BackupsPage() {
         </Card>
       )}
 
+      <section className="space-y-4">
+      <SectionHeading title={t("backups.automatic")} description={t("backups.scheduleNote")} />
       <Card className="rounded-3xl border-0 bg-white p-6">
-        <CardHeader className="py-0">
-          <CardTitle>{t("backups.automatic")}</CardTitle>
-          <CardDescription>
-            {t("backups.scheduleNote")}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-5 pt-5">
+        <CardContent className="space-y-5">
+          {!settings && backups.isLoading && (
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-sm font-medium">{t("backups.enableAutomatic")}</p>
+              <Skeleton className="h-6 w-10 rounded-full" />
+            </div>
+          )}
           {settings && (
             <>
-              <div className="flex items-center justify-between gap-4 border-t border-neutral-100 pt-5">
+              <div className="flex items-center justify-between gap-4">
                 <Label htmlFor="automatic-backup-switch">{t("backups.enableAutomatic")}</Label>
                 <Switch
                   id="automatic-backup-switch"
@@ -388,72 +380,76 @@ export default function BackupsPage() {
           )}
         </CardContent>
       </Card>
+      </section>
 
-      <section className="overflow-hidden rounded-3xl bg-white">
-        <div className="flex items-center gap-3 border-b border-neutral-100 px-4 py-4">
-          <DatabaseBackup className="h-5 w-5 text-neutral-500" />
-          <h2 className="font-semibold text-neutral-900">{t("backups.history")}</h2>
-        </div>
-        <div className="grid grid-cols-[1fr_110px_110px_170px_120px] gap-4 border-b border-neutral-100 bg-neutral-50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-neutral-500">
-          <span>{t("backups.col.file")}</span>
-          <span>{t("backups.col.status")}</span>
-          <span>{t("backups.col.size")}</span>
-          <span>{t("backups.col.created")}</span>
-          <span>{t("backups.col.actions")}</span>
-        </div>
-        {backups.isLoading && <SkeletonRows count={5} />}
-        {!backups.isLoading && (backups.data?.backups ?? []).length === 0 && (
-          <p className="px-4 py-6 text-sm text-neutral-500">{t("backups.none")}</p>
-        )}
-        {(backups.data?.backups ?? []).map((backup: BackupItem) => (
-          <div
-            key={backup.id}
-            className="grid grid-cols-[1fr_110px_110px_170px_120px] items-center gap-4 border-b border-neutral-100 px-4 py-3 last:border-b-0"
-          >
-            <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-neutral-900">
-                {backup.filename ?? backup.id}
-              </p>
-              <p className="truncate text-xs text-neutral-500">
-                {backup.trigger === "manual" ? t("backups.manual") : t("backups.scheduled")}
-                {backup.error ? `: ${backup.error}` : ""}
-              </p>
-            </div>
-            <Badge variant="outline" className={getStatusClass(backup.status)}>
-              {t(`backups.status.${backup.status}` as TranslationKey)}
-            </Badge>
-            <span className="text-sm text-neutral-600">
-              {formatBackupSize(backup.size)}
-            </span>
-            <span className="text-sm text-neutral-600">
-              {formatBackupDate(backup.createdAt)}
-            </span>
-            <div className="flex gap-1">
-              <Button
-                size="sm"
-                variant="ghost"
-                title={t("backups.download")}
-                disabled={backup.status !== "completed" || download.isPending}
-                onClick={() => download.mutate(backup)}
-              >
-                <Download className="h-4 w-4" />
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                title={t("backups.delete")}
-                disabled={
-                  deleteBackup.isPending ||
-                  backup.status === "queued" ||
-                  backup.status === "running"
-                }
-                onClick={() => deleteBackup.mutate(backup.id)}
-              >
-                <Trash2 className="h-4 w-4 text-red-600" />
-              </Button>
-            </div>
-          </div>
-        ))}
+      <section className="space-y-4">
+        <SectionHeading title={t("backups.history")} />
+        <Table aria-label={t("backups.history")} className="min-w-[720px]">
+          <thead>
+            <tr>
+              <th scope="col">{t("backups.col.file")}</th>
+              <th scope="col">{t("backups.col.status")}</th>
+              <th scope="col">{t("backups.col.size")}</th>
+              <th scope="col">{t("backups.col.created")}</th>
+              <th scope="col"><span className="sr-only">{t("backups.col.actions")}</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {backups.isLoading &&
+              Array.from({ length: 5 }, (_, index) => (
+                <tr key={index}>
+                  <td><Skeleton className="h-9 w-56" /></td>
+                  <td><Skeleton className="h-6 w-20" /></td>
+                  <td><Skeleton className="h-4 w-16" /></td>
+                  <td><Skeleton className="h-4 w-16" /></td>
+                  <td />
+                </tr>
+              ))}
+            {!backups.isLoading && (backups.data?.backups ?? []).length === 0 && (
+              <tr>
+                <td colSpan={5} className="text-fg-muted">{t("backups.none")}</td>
+              </tr>
+            )}
+            {(backups.data?.backups ?? []).map((backup: BackupItem) => (
+              <tr key={backup.id} className="group">
+                <td className="w-full max-w-0">
+                  <p className="truncate font-medium text-fg">{backup.filename ?? backup.id}</p>
+                  <p className="truncate text-xs text-fg-muted">
+                    {backup.trigger === "manual" ? t("backups.manual") : t("backups.scheduled")}
+                    {backup.error ? `: ${backup.error}` : ""}
+                  </p>
+                </td>
+                <td>
+                  <Badge variant="outline" className={getStatusClass(backup.status)}>
+                    {t(`backups.status.${backup.status}` as TranslationKey)}
+                  </Badge>
+                </td>
+                <td className="whitespace-nowrap text-fg-muted">{formatBackupSize(backup.size)}</td>
+                <td className="whitespace-nowrap text-fg-muted"><TableDate value={backup.createdAt} /></td>
+                <td>
+                  <div className="flex justify-end gap-1 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100 [@media(hover:none)]:opacity-100">
+                    <TableAction
+                      label={t("backups.download")}
+                      name={backup.filename ?? backup.id}
+                      disabled={backup.status !== "completed" || download.isPending}
+                      onClick={() => download.mutate(backup)}
+                    >
+                      <Download className="h-4 w-4" />
+                    </TableAction>
+                    <TableAction
+                      label={t("backups.delete")}
+                      name={backup.filename ?? backup.id}
+                      disabled={deleteBackup.isPending || backup.status === "queued" || backup.status === "running"}
+                      onClick={() => deleteBackup.mutate(backup.id)}
+                    >
+                      <Trash2 className="h-4 w-4 text-danger" />
+                    </TableAction>
+                  </div>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </Table>
       </section>
     </div>
   );

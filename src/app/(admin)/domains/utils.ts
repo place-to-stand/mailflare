@@ -1,17 +1,9 @@
-import type { TranslationKey } from "@/lib/i18n/types";
 import { defaultTranslator, type Translator } from "@/lib/i18n/utils";
 import { authFetch } from "@/lib/auth/client";
-import type { DnsAuthRecord, DnsAuthStatus, DomainPreflightResponse, Domain, DomainPlatform } from "./types";
+import type { DnsAuthRecord, DnsAuthStatus, DomainPreflightResponse, Domain, DomainPlatform, DnsMode } from "./types";
 import { sendsThroughCloudflare } from "./platform-utils";
 
 export const dnsAuthRecords: DnsAuthRecord[] = ["mx", "spf", "dkim", "dmarc"];
-
-export const dnsAuthDescriptions = {
-	mx: "dns.mx",
-	spf: "dns.spf",
-	dkim: "dns.dkim",
-	dmarc: "dns.dmarc",
-} satisfies Record<DnsAuthRecord, TranslationKey>;
 
 export function getDnsAuthStatusLabel(status: DnsAuthStatus, t: Translator = defaultTranslator): string {
 	switch (status) {
@@ -21,17 +13,6 @@ export function getDnsAuthStatusLabel(status: DnsAuthStatus, t: Translator = def
 			return t("dns.missing");
 		default:
 			return t("dns.notVerified");
-	}
-}
-
-export function getDnsAuthItemClass(status: DnsAuthStatus): string {
-	switch (status) {
-		case "ok":
-			return "bg-green-50 text-green-800";
-		case "missing":
-			return "bg-red-50 text-red-800";
-		default:
-			return "bg-neutral-100 text-neutral-600";
 	}
 }
 
@@ -84,4 +65,21 @@ export function domainSummaryRecords(domain: Domain, platform: DomainPlatform): 
 	const needed = domainSetupRecords(domain);
 	if (domain.sendingProvider === "cloudflare" && domain.zoneId !== "manual" && sendsThroughCloudflare(platform)) needed.push("dkim");
 	return dnsAuthRecords.filter((record) => needed.includes(record));
+}
+
+/** How the user last chose to see a domain's DNS records, as remembered by this browser. */
+export function readDnsMode(key: string): DnsMode {
+	try {
+		return window.localStorage.getItem(`mailflare:domain-dns-mode:${key}`) === "custom" ? "custom" : "automatic";
+	} catch {
+		return "automatic";
+	}
+}
+
+export function writeDnsMode(key: string, mode: DnsMode): void {
+	try {
+		window.localStorage.setItem(`mailflare:domain-dns-mode:${key}`, mode);
+	} catch {
+		// Private browsing or blocked storage: the choice just lasts until reload.
+	}
 }

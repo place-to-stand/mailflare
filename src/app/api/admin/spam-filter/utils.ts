@@ -1,3 +1,4 @@
+import { recordAccessDenied, recordActivity } from "@/lib/activity/record";
 import { z } from "zod";
 import { getEnv } from "@/lib/cloudflare";
 import { requireSessionUser } from "@/lib/api/auth";
@@ -21,9 +22,12 @@ async function authorize(request: Request, mutation: boolean) {
 	const env = getEnv();
 	const auth = await requireSessionUser(env, request);
 	if (auth.error) return { env, error: auth.error };
-	if (!isPrimaryAdmin(auth.user)) return { env, error: Response.json({ error: "Forbidden" }, { status: 403 }) };
+	if (!isPrimaryAdmin(auth.user)) {
+		await recordAccessDenied(env, auth.user.id, "spam", request);
+		return { env, error: Response.json({ error: "Forbidden" }, { status: 403 }) };
+	}
 	if (mutation && !hasValidSessionMutationOrigin(request)) return { env, error: Response.json({ error: "Invalid origin" }, { status: 403 }) };
-	return { env, error: null };
+	return { env, error: null, userId: auth.user.id };
 }
 
 export async function GET(request: Request) {
@@ -59,5 +63,6 @@ export async function PUT(request: Request) {
 		spamDomainAgeCheck: input.domainAge,
 		spamBrands: input.brands,
 	});
+	await recordActivity(access.env, { type: "workspace.security_changed", actorUserId: access.userId, metadata: { names: Object.entries(input).filter(([, value]) => value !== undefined).map(([key]) => key) }, request });
 	return Response.json(await getSpamIntelligenceStatus(access.env), { headers: noStore });
 }

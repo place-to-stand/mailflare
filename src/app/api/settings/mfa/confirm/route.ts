@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordActivity } from "@/lib/activity/record";
 import { getEnv } from "@/lib/cloudflare";
 import { requireSessionUser } from "@/lib/api/auth";
 import { readJsonBody } from "@/lib/http/request";
@@ -19,5 +20,6 @@ export async function POST(request: Request) {
 	const result = await confirmMfaEnrollment(env, auth.user, parsed.data.code, getSessionTokenFromRequestHeaders(request));
 	if (!result.ok) return authError("code_mismatch", 400);
 	await bumpSecurityVersion(getDb(env), auth.user.id);
+	await recordActivity(env, { type: "security.two_factor_on", actorUserId: auth.user.id, metadata: { kind: "authenticator" }, request });
 	return NextResponse.json({ ok: true, recoveryCodes: result.recoveryCodes }, { headers: { "Cache-Control": "no-store" } });
 }

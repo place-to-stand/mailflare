@@ -17,6 +17,7 @@ import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
 import { authorizeSecurityChange } from "@/lib/auth/webauthn/authorize";
 import { authError } from "@/lib/http/auth-error";
 import { forwardTargetChanged, isExternalForwardTarget } from "@/lib/routing/forward-proof";
+import { recordActivity } from "@/lib/activity/record";
 
 /** Loads a domain-scope rule the caller is allowed to administer. */
 async function loadRule(request: Request, id: string) {
@@ -69,6 +70,7 @@ export async function PATCH(request: Request, { params }: DomainRoutingRuleRoute
 	}
 
 	await loaded.db.update(routingRules).set(toRuleColumns(parsed.data)).where(eq(routingRules.id, id));
+	await recordActivity(loaded.env, { type: "routing_rule.changed", actorUserId: loaded.user.id, metadata: { ruleId: id, hostname: loaded.adminDomain.hostname }, request });
 	return NextResponse.json({ ok: true });
 }
 
@@ -78,5 +80,6 @@ export async function DELETE(request: Request, { params }: DomainRoutingRuleRout
 	if (loaded.error) return loaded.error;
 
 	await loaded.db.delete(routingRules).where(eq(routingRules.id, id));
+	await recordActivity(loaded.env, { type: "routing_rule.deleted", actorUserId: loaded.user.id, metadata: { ruleId: id, hostname: loaded.adminDomain.hostname }, request });
 	return NextResponse.json({ ok: true });
 }

@@ -16,7 +16,7 @@ after(() => { rmSync(temporary, { recursive: true, force: true }); });
 const mocks = {
 	"next/server": "export const NextResponse={json:(data,init)=>Response.json(data,init)};",
 	"@/lib/cloudflare": "export function getEnv(){return {}}",
-	"@/lib/auth/cookies": "export async function requireUser(){return {id:'admin',role:'admin',isPrimaryAdmin:true}}",
+	"@/lib/auth/cookies": "export async function getCurrentUser(){return {id:'admin',role:'admin',isPrimaryAdmin:true}} export async function requireUser(){return {id:'admin',role:'admin',isPrimaryAdmin:true}}",
 	"@/lib/auth/admin": "export function assertPrimaryAdmin(){}",
 	"@/lib/licenses/service": "export async function activateLicense(){return {status:'active'}} export async function validateLicense(){return {status:'active'}} export async function deactivateLicense(){return {status:'none'}} export async function getLicenseStatus(){return null}",
 };

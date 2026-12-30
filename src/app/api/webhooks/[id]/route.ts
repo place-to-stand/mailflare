@@ -11,6 +11,7 @@ import { readJsonObject } from "@/lib/http/request";
 import { getSessionTokenFromRequestHeaders } from "@/lib/auth/session";
 import { authorizeSecurityChange } from "@/lib/auth/webauthn/authorize";
 import { authError } from "@/lib/http/auth-error";
+import { recordActivity } from "@/lib/activity/record";
 
 export async function GET(request: Request, { params }: WebhookRouteParams) {
 	const { id } = await params;
@@ -77,5 +78,6 @@ export async function DELETE(request: Request, { params }: WebhookRouteParams) {
 
 	// Deliveries cascade with the webhook row.
 	await loaded.db.delete(webhooks).where(eq(webhooks.id, id));
+	await recordActivity(loaded.env, { type: "webhook.deleted", actorUserId: loaded.user.id, metadata: { name: loaded.hook.description || id }, request });
 	return NextResponse.json({ ok: true });
 }

@@ -64,12 +64,10 @@ async function bundleI18n(outfile, extraLocale = false) {
 						he: { label: "Testlandic", dir: "rtl" },`),
 					loader: "ts",
 				}));
-				builder.onResolve({ filter: /^(next\/headers|next\/font\/google|@\/components\/providers|@\/lib\/cloudflare|\.\/home-server-utils)$/ }, (args) => ({ path: args.path, namespace: "stub" }));
+				builder.onResolve({ filter: /^(next\/headers|@\/components\/providers|@\/lib\/cloudflare|\.\/home-server-utils)$/ }, (args) => ({ path: args.path, namespace: "stub" }));
 				builder.onLoad({ filter: /.*/, namespace: "stub" }, ({ path }) => ({ contents: path === "next/headers"
 					? 'export async function cookies() { return { get(name) { return name === "mailflare-locale" && globalThis.testLocaleCookie !== undefined ? { value: globalThis.testLocaleCookie } : undefined; } }; }'
-					: path === "next/font/google"
-						? 'export const Geist = () => ({ variable: "sans" }); export const Geist_Mono = () => ({ variable: "mono" });'
-						: path === "./home-server-utils"
+					: path === "./home-server-utils"
 							? 'export async function getHomeBranding() { return { appName: "Mailflare", hasCustomIcon: false, canCustomizeBranding: false }; }'
 							: path === "@/lib/cloudflare"
 								? "export function getEnv() { return { ASSETS: { fetch: globalThis.readTestAsset } }; }"
@@ -128,6 +126,15 @@ test("existing locale-specific plural translations remain available", async () =
 	const catalog = await i18n.loadMessages("pl");
 	assert.equal(catalog["thread.attachmentCount.few"], "{count} załączniki");
 	assert.equal(i18n.createTranslator("pl", catalog)("thread.attachmentCount", { count: 3 }), "3 załączniki");
+});
+
+test("English plural fallback uses English rules and preserves translated variants", () => {
+	const key = "thread.attachmentCount";
+	assert.equal(i18n.createTranslator("ru", {})(key, { count: 21 }), "21 attachments");
+	assert.equal(i18n.createTranslator("ru")(key, { count: 21 }), "21 attachments");
+	assert.equal(i18n.createTranslator("ja", {})(key, { count: 1 }), "1 attachment");
+	const translated = i18n.createTranslator("ru", { [`${key}.other`]: "{count} вложений" });
+	assert.equal(translated(key, { count: 21 }), "21 вложений");
 });
 
 test("preference cookie persists for a year, covers every path and is Secure on HTTPS", () => {

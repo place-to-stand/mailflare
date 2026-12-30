@@ -1,14 +1,13 @@
-import { settingsNavSections } from "@/components/settings/settings-nav-utils";
+import { settingsNavSectionsFor } from "@/components/settings/settings-nav-utils";
 import type { TranslationKey } from "@/lib/i18n/types";
+import { resolveSettings } from "@/plugins/app-settings-utils";
+
+const appSettings = resolveSettings();
 
 const staticRouteTitles: Array<[string, TranslationKey]> = [
 	["/settings", "settings.nav.settings"],
 	["/admin", "admin.title"],
-	["/mailboxes", "admin.nav.mailboxes"],
 	["/domains", "admin.nav.domains"],
-	["/routing", "admin.nav.routing"],
-	["/webhooks", "admin.nav.webhooks"],
-	["/spam-filter", "admin.nav.spamFilter"],
 	["/api-keys", "admin.nav.apiKeys"],
 	["/general", "admin.nav.general"],
 	["/agent", "admin.nav.agent"],
@@ -28,7 +27,8 @@ const staticRouteTitles: Array<[string, TranslationKey]> = [
 
 const routeTitles: Array<[string, TranslationKey]> = [
 	...staticRouteTitles,
-	...settingsNavSections.flatMap((section) => section.items.map((item): [string, TranslationKey] => [item.href, item.labelKey])),
+	...appSettings.filter((entry) => entry.scope === "admin").map((entry): [string, TranslationKey] => [entry.target, entry.label as TranslationKey]),
+	...settingsNavSectionsFor(appSettings.filter((entry) => entry.scope === "user")).flatMap((section) => section.items.map((item): [string, TranslationKey] => [item.href, item.labelKey])),
 ];
 
 export function getRouteTitleKey(pathname: string): TranslationKey | null {

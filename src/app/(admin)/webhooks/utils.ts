@@ -2,7 +2,7 @@ import type { TranslationKey } from "@/lib/i18n/types";
 import { defaultTranslator } from "@/lib/i18n/utils";
 import { authFetch } from "@/lib/auth/client";
 import { requestError } from "@/lib/http/client-error";
-import { formatUserDate } from "@/lib/time/utils";
+import { formatTableDate } from "@/lib/time/utils";
 import type {
 	CreateWebhookInput,
 	UpdateWebhookInput,
@@ -92,7 +92,7 @@ export function formatTimestamp(value: string | number | null | undefined): stri
 	const numeric = typeof value === "number" ? value : Date.parse(String(value));
 	if (!Number.isFinite(numeric)) return "—";
 	const ms = numeric < 1e12 ? numeric * 1000 : numeric;
-	return formatUserDate(new Date(ms), { dateStyle: "medium", timeStyle: "short" });
+	return formatTableDate(new Date(ms));
 }
 
 export function formatDuration(ms: number | null): string {

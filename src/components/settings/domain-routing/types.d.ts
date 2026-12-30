@@ -50,3 +50,10 @@ export type DomainRoutingProps = {
 		hostname: string;
 	};
 };
+
+export type DomainRoutingPageProps = DomainRoutingProps & {
+	/** Domain dropdown, shown at the top right of the page header. */
+	picker?: import("react").ReactNode;
+	/** Without it (released Email app versions) the page draws its own header. */
+	renderHeader?: (actions: import("react").ReactNode) => import("react").ReactNode;
+};

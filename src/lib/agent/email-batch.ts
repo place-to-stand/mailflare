@@ -8,6 +8,7 @@ import { formatAgentDraftBody } from "./draft-format";
 import { getBatchSender } from "./email-batch-tool";
 import { createDraft } from "./tools";
 import type { AgentBatchEmail, AgentBatchRequest, AgentBatchResponse, AgentEmailBatch } from "./types";
+import { recordActivity } from "@/lib/activity/record";
 
 async function loadBatch(env: CloudflareEnv, userId: string, toolMessageId: string) {
 	const [row] = await getDb(env).select({ content: agentChatMessages.content, mailboxId: agentConversations.mailboxId }).from(agentChatMessages)
@@ -66,11 +67,13 @@ export async function applyAgentEmailBatch(env: CloudflareEnv, user: SessionUser
 			const { text, html } = formatAgentDraftBody(item.body);
 			if (!text) throw new Error("Email body is empty");
 			await sendEmail(env, { userId: user.id, mailboxId, from: sender.fromAddr, to: item.to, subject: item.subject, text, html, publicOrigin, locale });
+			await recordActivity(env, { type: "ai.email_sent", actorUserId: user.id, mailboxId, metadata: { count: 1 } });
 			result = { ...item, status: "sent" };
 		} else {
 			await createDraft(context, { to: item.to, subject: item.subject, body: item.body });
 			result = { ...item, status: "drafted" };
 		}
+		await recordActivity(env, { type: "ai.permission_granted", actorUserId: user.id, mailboxId, metadata: { tool: "propose_emails" } });
 	} catch (error) {
 		result = { ...item, status: "failed", error: (error instanceof Error ? error.message : "Failed").slice(0, 300) };
 	}

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getEnv } from "@/lib/cloudflare";
-import { intakeIncomingMail } from "@/lib/email/intake";
+import { intakeIncomingMail } from "@/lib/email/incoming-service";
 import { verifyInboundSignature, verifyInboundSignatureV2 } from "@/lib/email/intake-signature";
 import { inboundAttachmentLimitReasonFromRaw } from "@/lib/email/inbound-attachments";
 import { RequestBodyTooLargeError } from "@/lib/http/errors";

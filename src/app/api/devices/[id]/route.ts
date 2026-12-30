@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { recordActivity } from "@/lib/activity/record";
 import { getEnv } from "@/lib/cloudflare";
 import { requireSessionUser } from "@/lib/api/auth";
 import { hasValidSessionMutationOrigin } from "@/lib/auth/origin";
@@ -12,5 +13,6 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
 	if (!hasValidSessionMutationOrigin(request)) return NextResponse.json({ error: "Invalid origin" }, { status: 403 });
 	const { id } = await params;
 	if (!(await revokeDeviceKey(env, user.id, id))) return NextResponse.json({ error: "Device not found" }, { status: 404 });
+	await recordActivity(env, { type: "security.device_signed_out", actorUserId: user.id, metadata: { kind: "device" }, request });
 	return NextResponse.json({ ok: true });
 }

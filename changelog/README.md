@@ -4,6 +4,16 @@ One file per version, newest first. Dates are the day `package.json` was bumped 
 
 | Version | Date | Highlights |
 | --- | --- | --- |
+| [0.7.3](0.7.3.md) | 2026-12-29 | Docker, Android install and backup fixes |
+| [0.7.2](0.7.2.md) | 2026-12-29 | Send-as settings fix, plugin versions |
+| [0.7.1](0.7.1.md) | 2026-12-29 | Activity log, SpamML by default, text size and date formats |
+| [0.6.5](0.6.5.md) | 2026-12-21 | Fresh Cloudflare installs, reworked Updates pages |
+| [0.6.4](0.6.4.md) | 2026-12-21 | Reading layouts, follow-up and realtime fixes |
+| [0.6.3](0.6.3.md) | 2026-12-21 | Single sign-on, bulk account creation |
+| [0.6.2](0.6.2.md) | 2026-12-17 | Send as, Business license, plugin changes from Updates |
+| [0.6.1](0.6.1.md) | 2026-12-14 | Launcher, email accounts, unified inbox |
+| [0.6.0](0.6.0.md) | 2026-12-11 | Apps and plugins, Email off, per-app backup and restore, plugin releases, Calls on Cloudflare |
+| [0.5.8](0.5.8.md) | 2026-12-09 | CalDAV/CardDAV sync, labels, new settings, Assistant tools, large files, speed-ups |
 | [0.5.7](0.5.7.md) | 2026-11-29 | Security fixes, design system and new message list |
 | [0.5.6](0.5.6.md) | 2026-11-28 | Vercel, Promotions, Takeout imports, deliverability tools, masked aliases, security fixes |
 | [0.5.5](0.5.5.md) | 2026-11-14 | Contacts, calendar invites and subscriptions, conversation notes, speed-ups |

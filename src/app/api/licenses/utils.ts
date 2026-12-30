@@ -1,3 +1,4 @@
+import { recordAccessDenied } from "@/lib/activity/record";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertPrimaryAdmin } from "@/lib/auth/admin";
@@ -6,14 +7,18 @@ import type { LicenseKeyRequest } from "./types";
 
 const licenseKeySchema = z.object({
 	licenseKey: z.string().trim().min(1).max(500),
-	plan: z.enum(["pro", "team"]).optional(),
+	plan: z.enum(["pro", "team", "business"]).optional(),
 });
 
 export async function requireLicenseAdmin(env: CloudflareEnv, request: Request): Promise<NextResponse | null> {
+	let userId: string | undefined;
 	try {
-		assertPrimaryAdmin(await requireUser(env, request));
+		const user = await requireUser(env, request);
+		userId = user.id;
+		assertPrimaryAdmin(user);
 		return null;
 	} catch {
+		if (userId) await recordAccessDenied(env, userId, "license", request);
 		return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 	}
 }

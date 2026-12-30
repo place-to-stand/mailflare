@@ -1,3 +1,5 @@
+import { readApps } from "../scripts/generate-app-baselines.mjs";
+import { readMigrationFiles } from "../scripts/plugin-migration-files.mjs";
 import assert from "node:assert/strict";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -21,7 +23,7 @@ after(() => rmSync(outDir, { recursive: true, force: true }));
 
 await build({
 	stdin: {
-		contents: `export { BACKUP_TABLES, INTERNAL_TABLES, INTERNAL_TABLE_PATTERNS, assertBackupTablesCoverDatabase } from "./src/lib/backups/export.ts";`,
+		contents: `export { BACKUP_TABLES, INTERNAL_TABLES, INTERNAL_TABLE_PATTERNS, readDatabaseTables } from "./src/lib/backups/export.ts";`,
 		resolveDir: root,
 		sourcefile: "backup-table-list-test-entry.js",
 	},
@@ -34,26 +36,9 @@ await build({
 	logLevel: "silent",
 });
 
-const { BACKUP_TABLES, INTERNAL_TABLES, INTERNAL_TABLE_PATTERNS, assertBackupTablesCoverDatabase } = await import(
+const { BACKUP_TABLES, INTERNAL_TABLES, INTERNAL_TABLE_PATTERNS, readDatabaseTables } = await import(
 	pathToFileURL(join(outDir, "backup-list.mjs")).href
 );
-
-await build({
-	stdin: {
-		contents: `export { BACKUP_TABLE_GROUPS } from "./src/lib/backups/table-groups.ts";`,
-		resolveDir: root,
-		sourcefile: "backup-table-groups-test-entry.js",
-	},
-	outfile: join(outDir, "backup-groups.mjs"),
-	bundle: true,
-	platform: "node",
-	format: "esm",
-	target: "node22",
-	tsconfig: join(root, "tsconfig.json"),
-	logLevel: "silent",
-});
-
-const { BACKUP_TABLE_GROUPS } = await import(pathToFileURL(join(outDir, "backup-list.mjs")).href.replace("backup-list.mjs", "backup-groups.mjs"));
 
 const bundlePath = join(root, "src/lib/migrations/bundle.json");
 if (!existsSync(bundlePath)) spawnSync("node", [join(root, "scripts/generate-migration-bundle.mjs")], { cwd: root });
@@ -62,6 +47,13 @@ const { migrations } = JSON.parse(readFileSync(bundlePath, "utf8"));
 const db = new Database(":memory:");
 db.pragma("foreign_keys = OFF");
 for (const migration of migrations) for (const statement of migration.statements) db.exec(statement);
+// Core has already run. Replay authored baselines and the later migrations of all table-owning plugins.
+for (const app of readApps()) {
+	for (const migration of readMigrationFiles({ directory: app.dir }).sqlite) {
+		if (migration.baseline && app.baselineTables.length) continue;
+		for (const statement of migration.statements) db.exec(statement);
+	}
+}
 after(() => db.close());
 
 /** A minimal D1Database facade over the migrated in-memory database. */
@@ -80,26 +72,15 @@ test("every table in a migrated database is backed up or documented as internal"
 	assert.deepEqual(leftover.sort(), [...BACKUP_TABLES].sort());
 });
 
-test("the coverage guard passes on a fully migrated database", async () => {
-	const covered = await assertBackupTablesCoverDatabase(d1);
-	assert.equal(covered.size, BACKUP_TABLES.length);
-	for (const table of BACKUP_TABLES) assert.ok(covered.has(table), `${table} is not covered`);
+test("a fully migrated database has no unlisted table", async () => {
+	const { existing, unknown } = await readDatabaseTables(d1);
+	assert.deepEqual(unknown, []);
+	assert.equal(existing.size, BACKUP_TABLES.length);
 });
 
-test("every backed-up table sits in exactly one group that only holds backed-up tables", () => {
-	const assigned = BACKUP_TABLE_GROUPS.flatMap((group) => group.tables);
-	const duplicated = BACKUP_TABLES.filter((table) => assigned.filter((item) => item === table).length !== 1);
-	const unknown = assigned.filter((table) => !BACKUP_TABLES.includes(table));
-	assert.deepEqual([...duplicated, ...unknown], []);
-});
-
-test("an unlisted table aborts the backup with a pointing-finger message", async () => {
+test("an unlisted table is backed up, parents first", async () => {
 	const scratch = new Database(":memory:");
-	scratch.exec("CREATE TABLE future_table (id TEXT PRIMARY KEY)");
-	const scratchD1 = {
-		prepare(sql) {
-			return { all: async () => ({ results: scratch.prepare(sql).all() }) };
-		},
-	};
-	await assert.rejects(assertBackupTablesCoverDatabase(scratchD1), /future_table not listed in BACKUP_TABLES/);
+	scratch.exec("CREATE TABLE b_parent (id TEXT PRIMARY KEY); CREATE TABLE a_child (id TEXT, parent TEXT REFERENCES b_parent(id))");
+	const scratchD1 = { prepare: (sql) => ({ all: async () => ({ results: scratch.prepare(sql).all() }) }) };
+	assert.deepEqual((await readDatabaseTables(scratchD1)).unknown, ["b_parent", "a_child"]);
 });

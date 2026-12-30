@@ -50,7 +50,7 @@ await build({
 					(globalThis.__undoAudits ??= []).push(...inputs);
 				}
 			`);
-			alias(/^@\/lib\/spam\/feedback$/, "mock-spam", `
+			alias(/^@\/lib\/spam\/service$/, "mock-spam", `
 				export async function applySpamFeedback(_env, _user, messageId, classification) {
 					const status = classification === "spam" ? "spam" : "received";
 					globalThis.__rawSqlite.prepare("UPDATE messages SET status = ?, folder_id = NULL WHERE id = ?").run(status, messageId);

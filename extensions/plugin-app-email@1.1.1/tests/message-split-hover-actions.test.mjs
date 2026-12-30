@@ -112,7 +112,7 @@ export function MessageActionMenuLabel({ children }) { return React.createElemen
 await build({
 	stdin: {
 		contents: `
-			export { MessageListRowActions } from "./extensions/plugin-app-email/src/system/components/messages/message-list-row-actions.tsx";
+			export { MessageListRowActions } from "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-list-row-actions.tsx";
 		`,
 		resolveDir: root,
 		sourcefile: "message-row-actions-entry.tsx",
@@ -466,7 +466,7 @@ export function useMessageCounts() {
   };
 }
 `],
-	["./extensions/plugin-app-email/src/system/hooks/use-messages", `
+	["./extensions/plugin-app-email@1.1.1/src/system/hooks/use-messages", `
 export function useMessages() {
   return {
     messages: globalThis.__testMessages,
@@ -478,19 +478,19 @@ export function useMessages() {
 }
 `],
 	// Pulls in the plugin UI barrel (and with it the whole design system), which a list test has no use for.
-	["./extensions/plugin-app-email/src/system/plugins/list-indicators", `export function PluginListIndicators() { return null; }`],
-	["./extensions/plugin-app-email/src/system/components/follow-ups/due-follow-ups", `export function DueFollowUps() { return null; }`],
+	["./extensions/plugin-app-email@1.1.1/src/system/plugins/list-indicators", `export function PluginListIndicators() { return null; }`],
+	["./extensions/plugin-app-email@1.1.1/src/system/components/follow-ups/due-follow-ups", `export function DueFollowUps() { return null; }`],
 	["@/components/messages/use-conversation-view", `export function useConversationView() { return [globalThis.__grouped === true, () => {}]; }`],
 	["@/components/messages/message-open-status", `
 export function OpenedIndicator() { return null; }
 `],
-	["./extensions/plugin-app-email/src/system/components/messages/message-notes-popover", `
+	["./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-notes-popover", `
 export function MessageNotesPopover() { return null; }
 export function NoteBadge() { return null; }
 `],
-	["./extensions/plugin-app-email/src/system/components/messages/bulk-message-toolbar", `export function BulkMessageToolbar() { return null; }`],
-	["./extensions/plugin-app-email/src/system/components/messages/message-list-refresh-button", `export function MessageListRefreshButton() { return null; }`],
-	["./extensions/plugin-app-email/src/system/components/messages/message-list-row-actions", `
+	["./extensions/plugin-app-email@1.1.1/src/system/components/messages/bulk-message-toolbar", `export function BulkMessageToolbar() { return null; }`],
+	["./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-list-refresh-button", `export function MessageListRefreshButton() { return null; }`],
+	["./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-list-row-actions", `
 import React from "react";
 export function MessageListRowActions({ message, onAction, onSnoozeChange, compact, active }) {
   globalThis.__rowSnoozeCallbacks[message.id] = onSnoozeChange;
@@ -509,26 +509,26 @@ export function MessageListRowActions({ message, onAction, onSnoozeChange, compa
   );
 }
 `],
-	["./extensions/plugin-app-email/src/system/components/messages/message-navigation", `
+	["./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-navigation", `
 export function useMessageNavigation() {
   return { onNavigate() {}, prefetch() {}, prefetchNow() {}, cancelPrefetch() {} };
 }
 `],
-	["./extensions/plugin-app-email/src/system/components/messages/message-detail-navigation-utils", `export function rememberOpenedUnreadMessage() {}`],
-	["./extensions/plugin-app-email/src/system/components/messages/swipeable-row", `
+	["./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-detail-navigation-utils", `export function rememberOpenedUnreadMessage() {}`],
+	["./extensions/plugin-app-email@1.1.1/src/system/components/messages/swipeable-row", `
 export function SwipeableRow({ children }) { return children; }
 `],
 ]);
 
 const relativeMocks = new Map([
-	["./bulk-message-toolbar", "./extensions/plugin-app-email/src/system/components/messages/bulk-message-toolbar"],
-	["./message-detail-navigation-utils", "./extensions/plugin-app-email/src/system/components/messages/message-detail-navigation-utils"],
-	["./message-list-refresh-button", "./extensions/plugin-app-email/src/system/components/messages/message-list-refresh-button"],
-	["./message-list-row-actions", "./extensions/plugin-app-email/src/system/components/messages/message-list-row-actions"],
-	["./message-navigation", "./extensions/plugin-app-email/src/system/components/messages/message-navigation"],
-	["./message-notes-popover", "./extensions/plugin-app-email/src/system/components/messages/message-notes-popover"],
+	["./bulk-message-toolbar", "./extensions/plugin-app-email@1.1.1/src/system/components/messages/bulk-message-toolbar"],
+	["./message-detail-navigation-utils", "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-detail-navigation-utils"],
+	["./message-list-refresh-button", "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-list-refresh-button"],
+	["./message-list-row-actions", "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-list-row-actions"],
+	["./message-navigation", "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-navigation"],
+	["./message-notes-popover", "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-notes-popover"],
 	["./message-open-status", "@/components/messages/message-open-status"],
-	["./swipeable-row", "./extensions/plugin-app-email/src/system/components/messages/swipeable-row"],
+	["./swipeable-row", "./extensions/plugin-app-email@1.1.1/src/system/components/messages/swipeable-row"],
 	["./use-conversation-view", "@/components/messages/use-conversation-view"],
 ]);
 
@@ -536,8 +536,8 @@ await build({
 	stdin: {
 		contents: `
 			import React from "react";
-			import { MessageFolderPage } from "./extensions/plugin-app-email/src/system/components/messages/message-folder-page.tsx";
-			import { inboxFolderConfig, snoozedFolderConfig, starredFolderConfig, archivedFolderConfig, spamFolderConfig, trashFolderConfig, sentFolderConfig } from "./extensions/plugin-app-email/src/system/components/messages/message-folder-configs.ts";
+			import { MessageFolderPage } from "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-folder-page.tsx";
+			import { inboxFolderConfig, snoozedFolderConfig, starredFolderConfig, archivedFolderConfig, spamFolderConfig, trashFolderConfig, sentFolderConfig } from "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-folder-configs.ts";
 			export { MessageFolderPage, inboxFolderConfig, snoozedFolderConfig, starredFolderConfig, archivedFolderConfig, spamFolderConfig, trashFolderConfig, sentFolderConfig };
 		`,
 		resolveDir: root,

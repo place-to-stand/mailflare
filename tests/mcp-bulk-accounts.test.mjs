@@ -124,9 +124,8 @@ test("an admin without user-management rights is denied", async (t) => {
 	assert.equal(sqlite.prepare("SELECT disabled FROM users WHERE id = 'u1'").get().disabled, 0);
 });
 
-test("a free installation (no Pro or Team license) is denied", async (t) => {
+test("bulk account tools work without a license (fork policy)", async (t) => {
 	const { call } = await tools(t, "root", ["accounts"], seed.replace(/INSERT INTO license_settings.*\n/, ""));
-	const { data, isError } = await call("bulk_disable_accounts", { accounts: ["u1@example.com"] });
-	assert.equal(isError, true);
-	assert.match(data.error, /Permission denied/);
+	const { isError } = await call("bulk_disable_accounts", { accounts: ["u1@example.com"] });
+	assert.notEqual(isError, true);
 });

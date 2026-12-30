@@ -49,7 +49,7 @@ test("domain and account routes return validation errors for unreadable JSON", a
 	assert.equal(sqlite.prepare("SELECT COUNT(*) AS count FROM domains").get().count, 0);
 });
 
-test("avatar and branding routes reject unreadable forms and preserve the branding entitlement", async (t) => {
+test("avatar and branding routes reject unreadable forms and allow branding without a license", async (t) => {
 	const { context, request, sqlite } = await setup(t);
 	const cases = [
 		[app.uploadAccountAvatar, "/api/accounts/member/avatar", "POST"],
@@ -65,8 +65,8 @@ test("avatar and branding routes reject unreadable forms and preserve the brandi
 	const form = new FormData();
 	form.set("appName", "Example Mail");
 	const response = await app.updateBranding(request("/api/branding", "PUT", form));
-	assert.equal(response.status, 403);
-	assert.match((await response.json()).error, /license is required/);
+	// Fork: every feature is unlocked, so branding works without a license.
+	assert.equal(response.status, 200);
 });
 
 test("HTTP and realtime retain their existing session credential sources", () => {

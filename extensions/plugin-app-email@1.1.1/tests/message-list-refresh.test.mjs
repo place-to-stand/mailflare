@@ -92,7 +92,7 @@ export function useHasHover() { return true; }
 	["@/components/messages/use-conversation-view", `
 export function useConversationView() { return [false, () => {}]; }
 `],
-	["./extensions/plugin-app-email/src/system/components/follow-ups/due-follow-ups", `
+	["./extensions/plugin-app-email@1.1.1/src/system/components/follow-ups/due-follow-ups", `
 export function DueFollowUps() { return null; }
 `],
 	["@/lib/auth/client", `
@@ -119,8 +119,8 @@ await build({
 	stdin: {
 		contents: `
 			import React from "react";
-			import { MessageFolderPage } from "./extensions/plugin-app-email/src/system/components/messages/message-folder-page.tsx";
-			import { inboxFolderConfig } from "./extensions/plugin-app-email/src/system/components/messages/message-folder-configs.ts";
+			import { MessageFolderPage } from "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-folder-page.tsx";
+			import { inboxFolderConfig } from "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-folder-configs.ts";
 			import { clearMessageListCache, clearMessageCountsCache } from "./src/hooks/utils.ts";
 
 			export function Harness({ compact }) {

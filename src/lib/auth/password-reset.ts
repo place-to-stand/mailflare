@@ -36,7 +36,7 @@ export async function requestPasswordReset(env: CloudflareEnv, email: string, or
 	// Fork: a passkey-only account must not regain password sign-in through email.
 	if (!hasPasswordHash(user.passwordHash)) {
 		console.warn("Password reset skipped: account signs in with passkeys only");
-		return;
+		return false;
 	}
 
 	const token = newId("prt");

@@ -82,7 +82,7 @@ const ROUTES = [
 for (const [route, call] of ROUTES) {
 	test(`${route} refuses with 403 password_login_disabled when COWORKINC_PASSWORD_LOGIN is off, before touching the database`, async () => {
 		for (const value of ["off", " OFF "]) {
-			setup({ COWORKINC_PASSWORD_LOGIN: value, APP_URL: "https://mail.test" }, { dbThrows: true });
+			setup({ DEVICE_SIGN_IN: "enabled", COWORKINC_PASSWORD_LOGIN: value, APP_URL: "https://mail.test" }, { dbThrows: true });
 			const response = await call(PASSWORD);
 			assert.equal(response.status, 403, value);
 			const body = await response.json();
@@ -96,7 +96,7 @@ for (const [route, call] of ROUTES) {
 
 	for (const env of [{}, { COWORKINC_PASSWORD_LOGIN: "on" }]) {
 		test(`${route} is unchanged when COWORKINC_PASSWORD_LOGIN is ${JSON.stringify(env.COWORKINC_PASSWORD_LOGIN ?? null)}`, async () => {
-			setup({ ...env, APP_URL: "https://mail.test" });
+			setup({ DEVICE_SIGN_IN: "enabled", ...env, APP_URL: "https://mail.test" });
 			const response = await call(PASSWORD);
 			assert.equal(response.status, 200);
 			const body = await response.json();

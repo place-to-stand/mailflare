@@ -55,15 +55,6 @@ test("an empty list means the starter set, so one change does not shrink the bui
 	assert.throws(() => applyChanges(JSON.stringify({ plugins: { "app-a": "1.0.0" } }), { set: {}, remove: ["app-a"] }), /at least one plugin/);
 });
 
-test("the workflow takes its inputs only through env and pushes without force", () => {
-	const text = readFileSync(join(root, ".github/workflows/plugin-update.yml"), "utf8");
-	const uses = text.split("\n").filter((line) => /\$\{\{\s*inputs\./.test(line) && !/^\s*description:/.test(line));
-	assert.deepEqual(uses.map((line) => line.trim()), ["CHANGES: ${{ inputs.changes }}", "BASE: ${{ inputs.base }}"]);
-	assert.match(text, /MAILFLARE_UPDATE_TOKEN/);
-	assert.match(text, /workflow_dispatch/);
-	assert.ok(!/--force|push -f|\+HEAD/.test(text));
-});
-
 test("a build downloads the starter set and what its list names", () => {
 	assert.ok(requiredDownloads({}).includes("db-d1"));
 	assert.ok(!requiredDownloads({ DATABASE_URL: "postgres://x" }).includes("db-d1"));

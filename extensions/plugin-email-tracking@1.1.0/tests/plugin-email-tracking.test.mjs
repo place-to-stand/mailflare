@@ -43,7 +43,8 @@ await build({
 	plugins: [{ name: "next-esm", setup(builder) { builder.onResolve({ filter: /^next\/(server|headers)$/ }, (args) => ({ path: `${args.path}.js`, external: true })); } }],
 });
 
-for (const dialect of ["sqlite", "postgres"]) {
+// Fork: the PostgreSQL connector is not in this build (we run on D1).
+for (const dialect of ["sqlite"]) {
 	test(`read receipts work on ${dialect}`, async (t) => {
 		process.env.MAILFLARE_DB_DIALECT = dialect;
 		const core = await import(`${pathToFileURL(join(outDir, "entry.mjs")).href}?${dialect}`);

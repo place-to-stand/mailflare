@@ -24,7 +24,7 @@ await build({
 			export { createSession } from "./src/lib/auth/session.ts";
 			export { hashPassword } from "./src/lib/auth/password.ts";
 			export { SETUP_TOKEN_HEADER } from "./src/lib/auth/setup-token-utils.ts";
-			export { POST as createAlias, PATCH as updateAlias, DELETE as deleteAlias } from "./src/app/api/mailboxes/[id]/aliases/route.ts";
+			export { POST as createAlias, PATCH as updateAlias, DELETE as deleteAlias } from "./extensions/plugin-app-email/src/routes/mailboxes/[id]/aliases/route.ts";
 			export { POST as createDomainRule } from "./src/app/api/routing-rules/domain/route.ts";
 			export { PATCH as updateDomainRule, DELETE as deleteDomainRule } from "./src/app/api/routing-rules/domain/[id]/route.ts";
 			export { POST as register } from "./src/app/api/auth/register/route.ts";
@@ -231,10 +231,10 @@ async function scheduledSendFixture(t) {
 		INSERT INTO outbound_jobs (id, user_id, message_id, status, payload, scheduled_at, created_at, updated_at)
 			VALUES ('job', 'admin', 'scheduled', 'queued', '{}', 4102444800, 1, 1);
 	`);
-	const cancel = (userId) => {
+	const cancel = async (userId) => {
 		const user = f.database.db.prepare("SELECT id, role FROM users WHERE id = ?").get(userId);
 		const principal = { keyId: `key-${userId}`, user, scopes: ["mcp:read", "mcp:draft"], mailboxIds: ["team-mbx"] };
-		const server = createMailflareMcpHandler(globalThis.__mailflareNodeEnv, principal, "https://mailflare.test", "Bearer test")();
+		const server = await createMailflareMcpHandler(globalThis.__mailflareNodeEnv, principal, "https://mailflare.test", "Bearer test")();
 		return server.tools.get("cancel_scheduled_send")({ mailboxId: "team-mbx", messageId: "scheduled" });
 	};
 	const state = () => ({

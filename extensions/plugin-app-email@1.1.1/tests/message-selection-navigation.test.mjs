@@ -55,7 +55,7 @@ export function useRouter() {
 }
 export function useParams() { return {}; }
 `],
-	["./extensions/plugin-app-email/src/system/components/messages/message-detail-page", `
+	["./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-detail-page", `
 import React from "react";
 import { usePathname } from "next/navigation";
 export default function MessageDetailPage() {
@@ -87,7 +87,7 @@ export function useSelectedMailbox() {
   return globalThis.__testMailboxState;
 }
 `],
-	["./extensions/plugin-app-email/src/system/hooks/use-messages", `
+	["./extensions/plugin-app-email@1.1.1/src/system/hooks/use-messages", `
 export function useMessages(folder, mailboxId, filters) {
   return globalThis.__testMessageList(filters);
 }
@@ -116,7 +116,7 @@ export function useIsSingleColumnViewport() { return globalThis.__testIsDesktop 
 	["@/components/messages/use-conversation-view", `
 export function useConversationView() { return [true, () => {}]; }
 `],
-	["./extensions/plugin-app-email/src/system/components/follow-ups/due-follow-ups", `
+	["./extensions/plugin-app-email@1.1.1/src/system/components/follow-ups/due-follow-ups", `
 export function DueFollowUps() { return null; }
 `],
 ]);
@@ -134,8 +134,8 @@ await build({
 	stdin: {
 		contents: `
 			import React from "react";
-			import { MessageSplitLayout } from "./extensions/plugin-app-email/src/system/components/messages/message-split-layout.tsx";
-			import { inboxFolderConfig } from "./extensions/plugin-app-email/src/system/components/messages/message-folder-configs.ts";
+			import { MessageSplitLayout } from "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-split-layout.tsx";
+			import { inboxFolderConfig } from "./extensions/plugin-app-email@1.1.1/src/system/components/messages/message-folder-configs.ts";
 
 			export function Harness() {
 				return React.createElement(MessageSplitLayout, { config: inboxFolderConfig });

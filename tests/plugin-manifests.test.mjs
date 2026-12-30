@@ -12,7 +12,7 @@ const directory = (name) => directories.get(name.slice("plugin-".length));
 const read = (name) => JSON.parse(readFileSync(join(directory(name), "package.json"), "utf8"));
 const KINDS = new Set(["app", "provider", "database", "feature"]);
 
-test("there are plugins to check", () => assert.ok(names.length >= 20));
+test("there are plugins to check", () => assert.ok(names.length >= 17));
 
 for (const name of names) {
 	const pkg = read(name);

@@ -86,7 +86,7 @@ test("the admin can turn an app off and on; only the last app and things others 
 	const actor = { userId: "u1", surface: "test" };
 	await m.changePlugin(env, actor, "app-calendar", "disable");
 	await m.changePlugin(env, actor, "app-calendar", "enable");
-	await assert.rejects(m.changePlugin(env, actor, "email-resend", "disable"), /Connectors cannot be turned off/);
+	await assert.rejects(m.changePlugin(env, actor, "email-cloudflare", "disable"), /Connectors cannot be turned off/);
 	// Tracking needs the Email app.
 	await m.changePlugin(env, actor, "email-tracking", "enable");
 	await assert.rejects(m.changePlugin(env, actor, "app-email", "disable"), /needs this plugin/);

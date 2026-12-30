@@ -186,6 +186,8 @@ const lintConfig = {
   },
   "ignorePatterns": [
     "src/plugins/sdk/host/**",
+    // Vendored plugins are third-party code: upstream lints them in their own repositories.
+    "extensions/**",
     ".next/**",
     ".next-node/**",
     ".vinext/**",

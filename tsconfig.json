@@ -24,6 +24,7 @@
 			"@mailflare/plugin-*/driver": ["./extensions/plugin-*/src/driver"],
 			"@mailflare/plugin-*/mail": ["./extensions/plugin-*/src/mail"],
 			"@mailflare/plugin-*/platform": ["./extensions/plugin-*/src/platform"],
+			"@mailflare/plugin-*/video": ["./extensions/plugin-*/src/video"],
 			"@mailflare/plugin-sdk": ["./src/plugins/sdk/index"],
 			"@mailflare/plugin-sdk/host/*": ["./src/plugins/sdk/host/*"],
 			"@mailflare/plugin-sdk/*": ["./src/plugins/sdk/*"],

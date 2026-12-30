@@ -270,27 +270,49 @@ A schema change needs a migration for each database type. See [migrations](docs/
 ## Fork updates
 
 This fork grants all features locally without paid keys or account seat limits.
-The AGPL source license still applies. Upstream licensing interfaces, translations,
+Mailflare itself is MIT licensed since upstream 0.7; the plugins under `extensions/` stay AGPL-3.0. Upstream licensing interfaces, translations,
 and database schema remain intact to reduce conflicts when updating.
 `src/lib/licenses/fork-policy.ts` owns the local policy; the license service and
 mailbox sharing helper use it before checking persisted settings or Paymug.
 The purchase page redirects to admin settings and its navigation links are hidden.
 
-Commit this fork patch before updating, and start each update with a clean working tree.
-For weekly updates, merge upstream on a separate branch and run:
+### Plugins are committed here
+
+Upstream downloads its plugins (Email, Calendar, Drive and so on) from Git tags during every build. A tag can be
+moved to other code after a review, so this fork commits the plugins it uses as `extensions/plugin-<id>@<version>`,
+and a build never downloads any: `scripts/fetch-plugins.mjs` stops when a listed plugin is not committed.
+`mailflare.config.json` lists the plugins and their versions. There is no plugin update workflow, so installing or
+updating a plugin from the admin screens does not work; it goes through a pull request:
+
+```sh
+# 1. change the version in mailflare.config.json, then
+MAILFLARE_ALLOW_PLUGIN_DOWNLOAD=1 npm run db:bundle
+# 2. review the new folder against the old one
+git diff --no-index extensions/plugin-app-email@OLD extensions/plugin-app-email@NEW
+# 3. carry our own edits over (below), delete the old folder, commit
+```
+
+Edits of ours inside committed plugins, which a new version must get again:
+
+- `app-email`: aliases are admin-only (`src/routes/mailboxes/[id]/aliases/route.ts`), JSON send requests cannot name
+  stored files (`src/routes/send/utils.ts`), and cancelling a scheduled send over MCP only touches outgoing mail
+  (`src/tools/conversation-tools.ts`).
+- Some plugin tests are adjusted to the fork's rules. `git log -- extensions` shows all of them.
+
+### Updating from upstream
+
+Upstream is `https://github.com/coworkinc/mailflare`. Replay the fork's commits on top of it instead of merging it in:
 
 ```sh
 git fetch upstream
-git switch -c update/upstream-YYYY-MM-DD
-git merge upstream/main
-node --test tests/fork-policy.test.mjs tests/account-alias-selection.test.mjs tests/security-hardening.test.mjs
-git diff --check
+git switch -c update/upstream-YYYY-MM-DD upstream/main
+git cherry-pick <the fork commits since the last upstream base>
+git merge -s ours origin/main   # so the pull request merges cleanly
+npm run db:bundle && npm test && npx tsc --noEmit && npm run lint && npm run build
 ```
 
-Use upstream's default branch if it differs from `main`. Review any new licensing
-or entitlement checks before merging the update into your normal branch. Keep the
-local policy hooks when resolving conflicts. The tests cover current features;
-new upstream feature gates may require new hooks and tests.
+Review new licensing checks and security-relevant changes before merging. The five-minute cron applies new database
+migrations after the deploy, so for up to five minutes the new code runs on the old tables.
 
 ## License
 

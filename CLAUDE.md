@@ -8,6 +8,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 > **Never change `mailflare.config.json` without the user's explicit confirmation.** It is not committed here (hide your own copy with `.git/info/exclude`, never `.gitignore`, which installations inherit); without it the build uses `DEFAULT_CONFIG` in `scripts/resolve-plugins-utils.mjs`, and the user's file is their real config. Do not edit, delete, stage, commit or push it, unless the user explicitly asks in that message. Adding or removing a plugin, changing `entry` or bumping a version is a change: ask first. If a task seems to need one, say so and wait. Local edits must never reach the repository.
 
+> **This is the Place To Stand fork.** It differs from the text below: `mailflare.config.json` and the plugins are committed (`extensions/plugin-<id>@<version>`), builds never download plugins, there is no `deploy-update.yml` or `plugin-update.yml`, and small edits of ours live inside the committed `app-email` plugin. Update steps and the list of edits: "Fork updates" in README.md. Where this file says `packages/plugin-…`, the folder is `extensions/plugin-…`.
+
 > **Schema or migration change? Update all three dialects (SQLite, PostgreSQL, MySQL).** See "Database schema changes" in AGENTS.md and "Schema and migrations" below.
 >
 > **Changing a table an app owns?** Write a numbered migration in that app's `packages/plugin-app-*/migrations/{sqlite,pg,mysql}/` (all three, same file name, statements split on `--> statement-breakpoint`) and also update `src/db/schema/index.ts`. Owned tables are listed in the app's `mailflare.tables`. Never edit a `0000_baseline.sql` (generated). See "App tables" in "Apps are plugins" below.
